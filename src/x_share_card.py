@@ -59,6 +59,7 @@ def capture(output: Path) -> None:
             source_day = iso_day(as_of.inner_text().strip())
             if source_day > datetime.now(timezone.utc).date().isoformat():
                 raise ValueError("The share page returned a future data date")
+            page.locator("#m-plain").click(timeout=10_000)
             page.locator("#share-btn").click(timeout=10_000)
             image = page.locator("#share[open] #sh-img")
             image.wait_for(state="visible", timeout=10_000)
