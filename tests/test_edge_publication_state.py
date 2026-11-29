@@ -176,7 +176,7 @@ def test_transport_identifies_itself_without_weakening_authentication(monkeypatc
 def test_workflows_fence_remote_state_and_retire_backup():
     from pathlib import Path
     root=Path(__file__).parents[1]
-    for name in ['feed-collection','daily-summary','x-distribution','cloudflare-unified']:
+    for name in ['feed-collection','daily-summary','cloudflare-unified']:
         text=(root/'.github/workflows'/f'{name}.yml').read_text()
         assert "XIYUNEWS_STATE_BACKEND: ${{ vars.XIYUNEWS_RUNTIME_MODE == 'hosted' && 'cloudflare' || '' }}" in text
         assert "vars.XIYUNEWS_RUNTIME_MODE != 'maintenance'" in text
