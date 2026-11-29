@@ -367,8 +367,7 @@ class XDeliveryConfig(BaseModel):
     languages: List[Literal["zh"]] = Field(default_factory=lambda: ["zh"], min_length=1, max_length=1)
     site_url: str = "https://xiyu.news/"
     required: bool = False
-    # Only the durable two-story drip planner can publish to the account.
-    mode: Literal["drip"] = "drip"
+    mode: Literal["drip", "share_card"] = "drip"
     # Drip plan: the first story goes out when the edition publishes, each
     # later one a seeded random gap after the previous post's actual send.
     drip_items: int = Field(default=2, ge=1, le=8)

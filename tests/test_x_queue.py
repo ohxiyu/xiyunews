@@ -556,10 +556,8 @@ def test_publish_post_classifies_transport_errors(monkeypatch, error, kind):
     assert outcome.kind == kind
 
 
-def test_production_config_posts_two_a_day():
-    config = XDeliveryConfig.model_validate(json.loads(
-        (Path(__file__).resolve().parents[1] / "data/config.github.json").read_text()
-    )["x_delivery"])
+def test_legacy_drip_defaults_allow_two_posts_a_day():
+    config = XDeliveryConfig()
     assert config.mode == "drip"
     assert config.drip_items == XDeliveryConfig().drip_items == 2
     assert (config.drip_gap_min_minutes, config.drip_gap_max_minutes) == (180, 360)
@@ -574,28 +572,26 @@ def test_invalid_gap_or_clock_is_rejected():
         XDeliveryConfig(window_end="25:00")
 
 
-def test_workflow_restores_the_queue_fail_closed_and_never_force_pushes():
+def test_card_workflow_restores_the_existing_audit_branch():
     workflow = (
         Path(__file__).resolve().parents[1] / ".github/workflows/x-distribution.yml"
     ).read_text()
     assert "push -f" not in workflow and "--force" not in workflow
-    assert "git ls-remote --heads origin refs/heads/x-queue" in workflow
-    assert "python3 -m src.x_queue" in workflow
-    assert "--x-queue-dir" in workflow
-    assert "if attention(load(path))" in workflow
-    assert "steps.gate.outputs.attention !=" not in workflow
+    assert 'fetch --depth=1 origin x-queue' in workflow
+    assert 'test -f "$RUNNER_TEMP/x-state/data/x-queue.json"' in workflow
+    assert 'src.x_share_card publish' in workflow
 
 
-def test_distribution_uses_trusted_deployment_and_readonly_verification_with_default_enabled():
+def test_distribution_only_sends_on_schedule_or_explicit_main_dispatch():
     root=Path(__file__).resolve().parents[1]
     text=(root/'.github/workflows/x-distribution.yml').read_text()
-    assert "workflows: ['xiyunews Cloudflare']" in text
+    assert "workflow_run:" not in text and "SILICONFLOW_API_KEY" not in text
     assert "verify_only:" in text and "vars.X_DELIVERY_ENABLED" in text
-    assert "steps.proof.outputs.ready == 'true'" in text
-    assert text.index('Find exact production proof')<text.index('Plan and send with remote checkpoints')
-    assert "if: ${{ false }}" not in text
+    assert "github.event_name == 'schedule' || inputs.publish_card" in text
+    assert "github.ref == 'refs/heads/main'" in text
+    assert text.index("src.x_share_card capture") < text.index("src.x_share_card publish")
     config=json.loads((root/'data/config.github.json').read_text())
-    assert config['x_delivery']['enabled'] and config['x_delivery']['max_post_chars']==280
+    assert config['x_delivery']['enabled'] and config['x_delivery']['mode'] == 'share_card'
 
 
 def test_rejected_copy_advances_to_next_story_and_is_not_paid_for_again(monkeypatch,tmp_path):

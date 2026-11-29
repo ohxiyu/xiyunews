@@ -4,7 +4,7 @@ These rules apply to people and coding agents. The 2026-11-22 daily and X scope 
 
 ## Product and boundaries
 
-- The product publishes its Chinese edition on the website and distributes approved rewrites on X. Production batch jobs run on GitHub-hosted compute with private Cloudflare publication state. Preserve historical receipts and keep private state off public branches.
+- The product publishes its Chinese edition on the website and shares the latest xiyu999 card once per day on X. Production batch jobs run on GitHub-hosted compute with private Cloudflare publication state. Preserve historical receipts and keep private state off public branches.
 
 - The public product is one Chinese crypto/AI daily edition: 07:00 cutoff, 07:26 start, Asia/Shanghai. Background collection only scores and caches; it does not publish or send messages.
 - The owner has discontinued xiyu.news backups. Do not install backup timers or upload database copies. Preserve active databases, delivery receipts and published history; other projects' backups are outside this scope.
@@ -30,4 +30,4 @@ These rules apply to people and coding agents. The 2026-11-22 daily and X scope 
 - Use meaningful behavior tests, plus build/visual checks when presentation changes. A screenshot is optional; production claims require actual observations.
 - CI/governance must validate versions, relevant links and a small current task pointer, without requiring historical release archives or ceremonial evidence.
 - Follow the refactor stages in handoff. Report multi-day acceptance as pending until observed; never invent elapsed time, successful delivery, balances, analytics or source facts.
-- On 2026-11-09 the owner explicitly waived the X preview trial and authorized direct main-account operation after quality gates and API availability checks. Keep the daily two-post limit, do not purchase/upgrade a plan, and never automatically retry an unknown delivery. Balance checking/alerts are disabled at the owner's request; retain token cost accounting.
+- On 2026-11-09 the owner explicitly waived the X preview trial and authorized direct main-account operation after quality gates and API availability checks. Keep the daily one-card limit, do not purchase/upgrade a plan, and never automatically retry an unknown delivery. Balance checking/alerts are disabled at the owner's request; retain token cost accounting.

@@ -10,6 +10,8 @@ from ..models import ContentItem,XDeliveryConfig
 
 
 X_TWEETS_ENDPOINT = "https://api.x.com/2/tweets"
+X_MEDIA_ENDPOINT = "https://api.x.com/2/media/upload"
+X_MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 TWEET_LIMIT = 280
 
@@ -196,20 +198,51 @@ class XEditionPublisher:
             return 'X credentials are not fully configured; nothing posted.'
         return ''
 
-    async def publish_post(self, text: str) -> PostOutcome:
+    async def upload_image(self, image: bytes) -> str:
+        """Upload one PNG and return its X media ID without creating a post."""
+        reason = self.not_ready_reason()
+        if reason:
+            raise RuntimeError(reason)
+        if not image.startswith(b"\x89PNG\r\n\x1a\n") or len(image) > X_MAX_IMAGE_BYTES:
+            raise ValueError("Invalid or oversized X share image")
+        consumer_key, consumer_secret, access_token, access_secret = self._credentials()
+        authorization = _oauth_header(
+            "POST", X_MEDIA_ENDPOINT, consumer_key=consumer_key, consumer_secret=consumer_secret,
+            access_token=access_token, access_secret=access_secret,
+        )
+        async with httpx.AsyncClient(timeout=30.0, transport=self.transport) as client:
+            response = await client.post(
+                X_MEDIA_ENDPOINT, headers={"Authorization": authorization},
+                json={"media": base64.b64encode(image).decode("ascii"),
+                      "media_category": "tweet_image", "media_type": "image/png"},
+            )
+        if not response.is_success:
+            raise RuntimeError(f"X media upload returned HTTP {response.status_code}")
+        data = response.json().get("data") or {}
+        media_id = str(data.get("id") or "")
+        if not media_id.isascii() or not media_id.isdecimal():
+            raise RuntimeError("X media upload did not return a valid ID")
+        return media_id
+
+    async def publish_post(self, text: str, *, media_id: str | None = None) -> PostOutcome:
         """Attempt one planned post and classify what the attempt proved."""
         reason = self.not_ready_reason()
         if reason:
             return PostOutcome('not_sent', reason)
-        if not text.strip():
+        if media_id is not None and not (media_id.isascii() and media_id.isdecimal()):
+            return PostOutcome("failed", "Invalid X media ID.")
+        if not text.strip() and media_id is None:
             return PostOutcome('not_sent', 'Nothing to post.')
         if _weighted_length(text)>min(self.config.max_post_chars,280):
             return PostOutcome('failed','Stored post exceeds the approved weighted limit.')
         consumer_key, consumer_secret, access_token, access_secret = self._credentials()
         authorization = _oauth_header('POST', X_TWEETS_ENDPOINT, consumer_key=consumer_key, consumer_secret=consumer_secret, access_token=access_token, access_secret=access_secret)
+        payload = {"text": text} if text.strip() else {}
+        if media_id is not None:
+            payload["media"] = {"media_ids": [media_id]}
         try:
             async with httpx.AsyncClient(timeout=20.0, transport=self.transport) as client:
-                response = await client.post(X_TWEETS_ENDPOINT, headers={'Authorization': authorization, 'Content-Type': 'application/json'}, json={'text': text})
+                response = await client.post(X_TWEETS_ENDPOINT, headers={'Authorization': authorization, 'Content-Type': 'application/json'}, json=payload)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             return PostOutcome('not_sent', f'X request not sent: {type(exc).__name__}')
         except httpx.HTTPError as exc:

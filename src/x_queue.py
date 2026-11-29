@@ -376,13 +376,18 @@ def git_checkpoint(directory: Path, state: dict) -> None:
     by a checkpoint, a failed checkpoint means nothing is sent.
     """
     save(state, directory / QUEUE_RELATIVE_PATH)
+    push_checkpoint(directory, QUEUE_RELATIVE_PATH)
+    acknowledge_document(directory / QUEUE_RELATIVE_PATH, state, name="x_queue")
 
+
+def push_checkpoint(directory: Path, relative_path: Path) -> None:
+    """Push one receipt file to the existing X audit branch."""
     def git(*args: str) -> None:
         subprocess.run(
             ["git", "-C", str(directory), *args], check=True, capture_output=True
         )
 
-    git("add", str(QUEUE_RELATIVE_PATH))
+    git("add", str(relative_path))
     staged = subprocess.run(
         ["git", "-C", str(directory), "diff", "--cached", "--quiet"],
         capture_output=True,
@@ -394,7 +399,6 @@ def git_checkpoint(directory: Path, state: dict) -> None:
     # Even an unchanged worktree may contain a commit whose previous push
     # failed. Confirm the remote checkpoint before acknowledging or sending.
     git("push", "origin", f"HEAD:refs/heads/{QUEUE_BRANCH}")
-    acknowledge_document(directory / QUEUE_RELATIVE_PATH, state, name="x_queue")
 
 
 # ---------------------------------------------------------------------------
