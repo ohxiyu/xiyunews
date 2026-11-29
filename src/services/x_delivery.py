@@ -213,8 +213,7 @@ class XEditionPublisher:
         async with httpx.AsyncClient(timeout=30.0, transport=self.transport) as client:
             response = await client.post(
                 X_MEDIA_ENDPOINT, headers={"Authorization": authorization},
-                json={"media": base64.b64encode(image).decode("ascii"),
-                      "media_category": "tweet_image", "media_type": "image/png"},
+                json={"media": base64.b64encode(image).decode("ascii"), "media_category": "tweet_image"},
             )
         if not response.is_success:
             raise RuntimeError(f"X media upload returned HTTP {response.status_code}")

@@ -53,7 +53,7 @@ def test_publish_uses_checked_image_and_never_repeats_an_attempt(tmp_path, monke
         if request.url.path == "/2/media/upload":
             assert json.loads(request.content) == {
                 "media": base64.b64encode(IMAGE).decode(),
-                "media_category": "tweet_image", "media_type": "image/png",
+                "media_category": "tweet_image",
             }
             return httpx.Response(200, json={"data": {"id": "200"}})
         assert request.url.path == "/2/tweets"
