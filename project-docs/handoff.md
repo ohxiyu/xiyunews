@@ -5,14 +5,14 @@ xiyu.news 只展示最新一期中文日报。首页、刊期页、最新 API �
 <!-- execution-pointer -->
 ```json
 {
-  "goal": "X 每日发布最新 xiyu999 分享图",
-  "issue": "https://github.com/ohxiyu/xiyunews/issues/417",
+  "goal": "恢复 12 月 1 日后停滞的网站部署",
+  "issue": "https://github.com/ohxiyu/xiyunews/issues/421",
   "owner": "当前 Codex 聊天",
-  "branch": "agent/daily-xiyu999-share-card",
-  "base": "608a0d0b3df0bedfe23097a76c65c8209a69b35c",
-  "status": "日报推文已暂停，分享图改用独立定时任务",
-  "next": "核对线上截图和首次 X 帖子回执",
-  "blockers": []
+  "branch": "agent/restore-december-publication",
+  "base": "1f8debfeb38fcf0e32ac9f1e7c907eb721e09eb8",
+  "status": "升级审计发现的部署依赖，恢复已生成的 12 月 5 日刊期",
+  "next": "确认 Cloudflare 正式域刊期，硅基流动账户恢复后生成当天日报",
+  "blockers": ["硅基流动返回 HTTP 402，当前刊期缺少可出刊缓存"]
 }
 ```
 
