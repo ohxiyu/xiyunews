@@ -93,7 +93,7 @@ async def main():
     inputs = load(args.stage)
     raw = {key(item.url): item for item in map(ContentItem.model_validate, inputs["items"])}
     config = Config.model_validate_json(Path("data/config.github.json").read_text())
-    assert config.ai.model == "deepseek-ai/DeepSeek-V3.2"
+    assert config.ai.model == "Qwen/Qwen3.5-35B-A3B"
     window = edition_window_for_date(args.edition, config.filtering.daily_timezone)
     start = window.end + timedelta(minutes=26)
     old_published = published_items(archive, args.edition, raw)
