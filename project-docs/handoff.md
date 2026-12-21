@@ -8,11 +8,11 @@
 ```json
 {
   "goal": "上线人工审稿的深度阅读入口",
-  "issue": "https://github.com/ohxiyu/xiyunews/issues/423",
+  "issue": "https://github.com/ohxiyu/xiyunews/issues/425",
   "owner": "当前 Codex 聊天",
-  "branch": "agent/editorial-reader",
-  "base": "12a706c914b586fb0f0e5920cdc8723d93f08c1f",
-  "status": "验证 Worker 签名验收和旧刊入口",
+  "branch": "agent/editorial-routing",
+  "base": "583f3c29715c98f13c113ccb6279773c8c24e568",
+  "status": "恢复全站动态路由并复核正式域",
   "next": "上线后由编辑台初始化无稿首页，再由编辑审核首篇",
   "blockers": []
 }
