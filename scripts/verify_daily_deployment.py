@@ -59,7 +59,14 @@ def main():
     for attempt in range(12):
         try:
             health=json.loads(read('/health'));public=json.loads(read('/api/latest.json'))
-            if matches(health,public,expected,build_key=args.build_key,artifact=args.artifact,home=read('/'),edition_html=read(path)):break
+            home=read('/')
+            # The signed editorial index takes over only after manual release.
+            # A deployment can still verify the immutable archived daily, but
+            # must never issue a new daily delivery receipt for an editorial root.
+            if not args.daily_run_id and 'data-reader="editorial"' in home:
+                if home != read('/read/') or '/read/' not in home:continue
+                home=read('/daily-archive/')
+            if matches(health,public,expected,build_key=args.build_key,artifact=args.artifact,home=home,edition_html=read(path)):break
         except (OSError,ValueError,KeyError):pass
         if attempt==11:raise RuntimeError('production did not verify; distribution remains blocked')
         time.sleep(10)

@@ -37,6 +37,30 @@ export class RecoveryGate extends DurableObject<Env> {
     );
   }
 
+  // A dedicated named object atomically commits the permalink and the index.
+  acceptEdition(item: import("./editorial").Edition): boolean {
+    return this.ctx.storage.transactionSync(() => {
+      const current = Number(this.read("edition:serial") ?? "0");
+      const name = "edition:" + item.id;
+      if (item.id && this.read(name) !== null) {
+        return this.read(name) === item.page && this.read("serial:"+item.id) === String(item.number);
+      }
+      if (item.number !== (item.id ? current+1 : 0) || (!item.id && current)) return false;
+      if (item.id) {
+        this.write(name, item.page);
+        this.write("serial:"+item.id, String(item.number));
+      }
+      this.write("edition:0", item.home);
+      this.write("edition:serial", String(item.number));
+      return true;
+    });
+  }
+
+  editionPage(id:number, primary:boolean):string|null {
+    if (primary && !Number(this.read("edition:serial"))) return null;
+    return this.read("edition:"+id);
+  }
+
   legacyStory(id:string):string|null {
     if(!/^[a-f0-9]{32}$/.test(id))throw new Error("invalid legacy story id");
     return this.read("feed:story:"+id);
