@@ -60,11 +60,12 @@ def main():
         try:
             health=json.loads(read('/health'));public=json.loads(read('/api/latest.json'))
             home=read('/')
-            # The signed editorial index takes over only after manual release.
+            # The signed index is the only homepage, even before the first approval.
             # A deployment can still verify the immutable archived daily, but
             # must never issue a new daily delivery receipt for an editorial root.
             if not args.daily_run_id and 'data-reader="editorial"' in home:
-                if home != read('/read/') or '/read/' not in home:continue
+                if home != read('/read/') or '<link rel="canonical" href="https://xiyu.news/">' not in home:
+                    raise ValueError('editorial homepage mismatch')
                 home=read('/daily-archive/')
             if matches(health,public,expected,build_key=args.build_key,artifact=args.artifact,home=home,edition_html=read(path)):break
         except (OSError,ValueError,KeyError):pass

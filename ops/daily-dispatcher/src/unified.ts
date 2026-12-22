@@ -49,9 +49,6 @@ export default {
     if (path === "/api/_telegram-group.json") {
       return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
     }
-    if (path === "/daily-archive/" && ["HEAD","GET"].includes(request.method)) {
-      return env.ASSETS.fetch(new Request(new URL("/", request.url), request));
-    }
     const editorial = await editorialRoute(request, env);
     if (editorial) return editorial;
     const live = await legacyRoute(request, env);

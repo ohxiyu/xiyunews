@@ -56,8 +56,7 @@ export class RecoveryGate extends DurableObject<Env> {
     });
   }
 
-  editionPage(id:number, primary:boolean):string|null {
-    if (primary && !Number(this.read("edition:serial"))) return null;
+  editionPage(id:number):string|null {
     return this.read("edition:"+id);
   }
 
