@@ -44,7 +44,7 @@ rss · The Block · 12月26日 18:12
 def page(tmp_path):
     src, out = tmp_path / "s", tmp_path / "o"
     src.mkdir()
-    low = MD.split("## 加密\n", 1)[1].replace("8.8/10", "7.1/10").replace("标题甲", "标题低")
+    low = MD.split("## 加密\n", 1)[1].replace("8.8/10", "7.1/10").replace("标题甲", "另一条新闻")
     for day in ("24", "25", "26", "27"):
         md = MD.replace("## 加密\n", "## 宏观与市场\n" + low + "\n## 加密\n") if day == "27" else MD
         (src / f"horizon-2026-12-{day}-zh.md").write_text(md, "utf-8")
@@ -55,7 +55,7 @@ def page(tmp_path):
 def test_three_days_sorted_by_score_with_sources_and_beijing_time(tmp_path):
     out, html = page(tmp_path)
     assert 'id="2026-12-25"' in html and "2026-12-24" not in html
-    assert html.index("<h3>标题甲") < html.index("<h3>标题低")
+    assert html.index("<h3>标题甲") < html.index("<h3>另一条新闻")
     assert "/10" not in html and "标签" not in html
     assert html.count("</a><time>02:12</time>") == 2 and html.count("</a><time>12.27 02:12</time>") == 2
     assert "<p><b>背景</b>说明甲</p>" in html and 'data-variant="secondary">加密</span>' in html
