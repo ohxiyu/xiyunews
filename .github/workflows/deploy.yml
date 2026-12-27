@@ -1,0 +1,57 @@
+name: xiyu.news Deploy
+
+# 唯一的发布入口：用已保存的日报生成整个网站，连同 Worker 一起发布，再核对线上。不抓取、不调用 AI。
+on:
+  push:
+    branches: [main]
+    paths: ['daily/**', 'worker/**', 'scripts/verify_live.py', 'pyproject.toml', 'uv.lock', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: xiyunews-cloudflare-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: daily-data
+          path: .daily-data
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.11.32'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - name: Build the whole site from saved editions
+        run: uv run --frozen python daily/build.py .daily-data/summaries .site
+      - run: npm ci
+        working-directory: worker
+      - run: npm run audit
+        working-directory: worker
+        # 改代码时必须通过。新披露的漏洞不能拦住每天的内容，它用的是已审过的版本
+        continue-on-error: ${{ github.event_name != 'push' }}
+      - name: Deploy the site and the Worker together
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --keep-vars --var "SITE_SOURCE_COMMIT:$GITHUB_SHA"
+      - name: Check that readers and AI tools get this exact build
+        run: python3 scripts/verify_live.py .site "$GITHUB_SHA"

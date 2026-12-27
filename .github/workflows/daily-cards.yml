@@ -1,6 +1,6 @@
 name: xiyu.news Daily Cards
 
-# 每天出一期卡片版日报。内容只写入 daily-data 分支，再由统一的 Cloudflare 工作流发布。
+# 每天出一期日报。内容只写入 daily-data 分支，再由 deploy.yml 发布。
 on:
   schedule:
     # 主要由 Cloudflare 在北京时间 8:00 准点触发。这里是备用，GitHub 常常晚几个小时
@@ -26,14 +26,13 @@ permissions:
 
 jobs:
   edition:
-    if: (github.ref == 'refs/heads/main' || inputs.preview) && vars.XIYUNEWS_RUNTIME_MODE != 'maintenance'
+    if: github.ref == 'refs/heads/main' || inputs.preview
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: daily
       - uses: actions/checkout@v6
         with:
           ref: daily-data
@@ -71,9 +70,7 @@ jobs:
           retention-days: 7
       - name: Refuse to save an empty or broken edition
         if: steps.plan.outputs.run == 'true'
-        run: >-
-          uv run --no-project --with markdown==3.10.2 --with beautifulsoup4==4.15.0
-          python daily/build.py .daily-data/summaries .check --expect "$(date -u +%F)"
+        run: uv run --frozen python daily/build.py .daily-data/summaries .site --expect "$(date -u +%F)"
       - name: Save the edition on its own data branch
         if: steps.plan.outputs.run == 'true' && !inputs.preview
         working-directory: .daily-data
@@ -82,11 +79,11 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "日报 $(date -u +%F)"
           git push -q origin HEAD:daily-data
-      - name: Publish through the single Cloudflare workflow
+      - name: Publish the site
         if: '!inputs.preview'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run cloudflare-unified.yml --repo "$GITHUB_REPOSITORY" --ref main
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
       - name: Ask for today's news post on X
         if: '!inputs.preview'
         env:

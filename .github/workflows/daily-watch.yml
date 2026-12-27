@@ -26,7 +26,7 @@ jobs:
           ref: x-queue
           path: .x-queue
           persist-credentials: false
-      - run: python3 scripts/daily_watch.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python3 scripts/watch.py | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
