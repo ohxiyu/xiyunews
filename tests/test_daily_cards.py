@@ -63,7 +63,9 @@ def test_three_days_sorted_by_score_with_sources_and_beijing_time(tmp_path):
     ids = re.findall(r'\bid="([^"]+)"', html)
     assert len(ids) == len(set(ids))
     assert set(re.findall(r'href="#([^"]+)"', html)) <= set(ids)
-    assert (out / "feed.xml").read_text("utf-8").count("<item>") == 3
+    feed = (out / "feed.xml").read_text("utf-8")
+    assert feed.count("<item>") == 4 and "/#" not in feed
+    assert "日报" not in re.sub(r"<style>.*?</style>", "", html, flags=re.S)
 
 
 def test_every_story_keeps_its_own_address_after_leaving_the_homepage(tmp_path):
@@ -103,6 +105,25 @@ def test_page_is_self_contained_and_within_the_reader_budget(tmp_path):
     assert 'rel="stylesheet"' not in html
     for path in re.findall(r"/assets/daily/[\w.]+", html):
         assert (out / path.lstrip("/")).is_file()
+
+
+def test_empty_edition_is_rejected_before_it_is_saved(tmp_path):
+    import subprocess
+    import sys
+    day = tmp_path / "horizon-2026-12-27-zh.md"
+    check = lambda: subprocess.run([sys.executable, ROOT / "daily/build.py", tmp_path, tmp_path / "o", "--expect", "2026-12-27"], capture_output=True, text=True)
+    assert check().returncode and "只有 0 条" in check().stderr
+    day.write_text(MD, "utf-8")
+    assert "只有 1 条" in check().stderr
+    day.write_text(MD + MD.split("## 加密\n", 1)[1].replace("标题甲", "比特币上涨") + MD.split("## 加密\n", 1)[1].replace("标题甲", "以太坊升级"), "utf-8")
+    assert check().returncode == 0
+
+
+def test_sitemap_and_lost_page_use_live_addresses(tmp_path):
+    out, _ = page(tmp_path)
+    found = re.findall(r"<loc>https://xiyu.news(/[^<]*)</loc>", (out / "sitemap.xml").read_text("utf-8"))
+    assert all((out / p.strip("/") / "index.html").is_file() for p in found if p.startswith("/news/")) and len(found) > 5
+    assert 'content="noindex"' in (out / "404.html").read_text("utf-8")
 
 
 def test_no_edition_writes_nothing_so_the_signed_homepage_stays(tmp_path):

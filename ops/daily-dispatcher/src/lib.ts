@@ -260,6 +260,7 @@ export async function checkReadiness(env: Env): Promise<{
   ref: string;
   dispatch_permission: "actions:write";
   contents_permission: "contents:read";
+  token_expires_at: string | null;
 }> {
   if (!env.GITHUB_DISPATCH_TOKEN) {
     throw new Error("GITHUB_DISPATCH_TOKEN is not configured");
@@ -275,6 +276,8 @@ export async function checkReadiness(env: Env): Promise<{
     ref: env.GITHUB_REF,
     dispatch_permission: "actions:write",
     contents_permission: "contents:read",
+    // Unattended runs stop when this token expires; daily-watch warns ahead.
+    token_expires_at: contents.headers.get("github-authentication-token-expiration"),
   };
 }
 

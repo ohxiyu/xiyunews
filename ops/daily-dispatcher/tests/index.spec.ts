@@ -127,6 +127,7 @@ describe("dispatcher behavior", () => {
       ref: "main",
       dispatch_permission: "actions:write",
       contents_permission: "contents:read",
+      token_expires_at: null,
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     const [input, init] = fetchSpy.mock.calls[0] ?? [];

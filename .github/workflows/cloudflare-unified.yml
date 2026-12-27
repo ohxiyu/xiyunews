@@ -136,6 +136,9 @@ jobs:
         working-directory: ops/daily-dispatcher
       - run: npm run audit
         if: steps.plan.outputs.skip != 'true'
+        # Code changes stay blocked here and in CI. A new advisory must not stop
+        # the daily content, which redeploys the already reviewed lockfile.
+        continue-on-error: ${{ github.event_name != 'push' }}
         working-directory: ops/daily-dispatcher
       - uses: ruby/setup-ruby@v1
         if: steps.plan.outputs.skip != 'true' && steps.cache-ready.outputs.valid != 'true'
