@@ -1,6 +1,7 @@
 import { SCHEDULE_CRONS } from "./lib";
 import { runSchedule } from "./recovery";
 import { dispatchCollection, FEED_INTERVAL_MINUTES } from "./collection";
+import { dispatchDaily } from "./daily";
 
 // Keep the ten-minute publication recovery cadence and the half-hour fetch.
 export const COLLECTION_CRON = "*/10 * * * *";
@@ -31,6 +32,9 @@ export async function runCombinedSchedule(cron: string, scheduledTime: number, e
     tick.getUTCMinutes() % FEED_INTERVAL_MINUTES === 0
       ? dispatchCollection(env, now, preScore).then(status => console.log(JSON.stringify({ event: "collection_dispatch", status })))
       : Promise.resolve(),
+    dispatchDaily(env, scheduledTime, now).then(status => {
+      if (status !== "not_due") console.log(JSON.stringify({ event: "daily_dispatch", status }));
+    }),
   ]);
   if (results.some(result => result.status === "rejected")) {
     throw new Error("Scheduled publication or collection dispatch failed; inspect workflow and dispatcher permissions");

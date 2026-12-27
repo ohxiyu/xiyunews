@@ -582,12 +582,13 @@ def test_card_workflow_restores_the_existing_audit_branch():
     assert 'src.x_share_card publish' in workflow
 
 
-def test_distribution_only_sends_on_schedule_or_explicit_main_dispatch():
+def test_distribution_only_sends_on_explicit_main_dispatch():
     root=Path(__file__).resolve().parents[1]
     text=(root/'.github/workflows/x-distribution.yml').read_text()
     assert "workflow_run:" not in text and "SILICONFLOW_API_KEY" not in text
     assert "verify_only:" in text and "vars.X_DELIVERY_ENABLED" in text
-    assert "github.event_name == 'schedule' || inputs.publish_card" in text
+    assert "schedule:" not in text  # only the Worker, the daily edition or a person starts a post
+    assert "inputs.publish_card || inputs.publish_news" in text
     assert "github.ref == 'refs/heads/main'" in text
     assert text.index("src.x_share_card capture") < text.index("src.x_share_card publish")
     config=json.loads((root/'data/config.github.json').read_text())

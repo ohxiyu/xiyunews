@@ -3,9 +3,14 @@ name: xiyu.news Daily Cards
 # 每天出一期卡片版日报。内容只写入 daily-data 分支，再由统一的 Cloudflare 工作流发布。
 on:
   schedule:
-    # 北京时间 8:07 出刊；10:07 和 12:07 补跑，当天已有就只核对发布
+    # 主要由 Cloudflare 在北京时间 8:00 准点触发。这里是备用，GitHub 常常晚几个小时
     - cron: '7 0,2,4 * * *'
   workflow_dispatch:
+    inputs:
+      if_missing:
+        description: 当天已有日报就不重新生成
+        type: boolean
+        default: false
 
 concurrency:
   group: xiyunews-daily-cards
@@ -31,8 +36,10 @@ jobs:
           path: .daily-data
       - name: Decide whether today still needs an edition
         id: plan
+        env:
+          IF_MISSING: ${{ github.event_name == 'schedule' || inputs.if_missing }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && ls .daily-data/summaries/*-"$(date -u +%F)"-zh.md >/dev/null 2>&1; then
+          if [ "$IF_MISSING" = true ] && ls .daily-data/summaries/*-"$(date -u +%F)"-zh.md >/dev/null 2>&1; then
             echo 'run=false' >> "$GITHUB_OUTPUT"
           else
             echo 'run=true' >> "$GITHUB_OUTPUT"
@@ -58,3 +65,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run cloudflare-unified.yml --repo "$GITHUB_REPOSITORY" --ref main
+      - name: Ask for today's news post on X
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # 当天只发一次，由回执保证；X 停用时不影响网站出刊
+        run: gh workflow run x-distribution.yml --repo "$GITHUB_REPOSITORY" --ref main -f publish_news=true || echo '::warning::没能触发 X 新闻推文'
