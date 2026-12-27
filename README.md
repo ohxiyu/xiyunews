@@ -1,6 +1,6 @@
 # xiyu.news
 
-中文加密与 AI 日报，由 [xiyu / @ohxiyu](https://x.com/ohxiyu) 维护。[阅读网站](https://xiyu.news/) · [往期](https://xiyu.news/history/)
+中文加密货币日报，由 [xiyu / @ohxiyu](https://x.com/ohxiyu) 维护。[阅读网站](https://xiyu.news/) · [往期](https://xiyu.news/history/)
 
 每天以 **Asia/Shanghai 07:00** 为截止，覆盖此前 24 小时，**07:26** 启动出刊，目标约 07:30 发布。日报面向希望用一份内容了解重要进展的读者，保留必要背景与来源。
 
@@ -14,7 +14,7 @@
 
 发布链为 Daily Edition 保存出版快照 → 单一 Cloudflare 工作流重建并核对真实生产。CSS 与 JS 逐页预算 20KB，无 JS 可完整阅读。
 
-重构后的唯一对外产品为每天一期中文日报，目标 8–10 条、AI 最多 3 条。采集只写评分缓存，入选内容才扩写背景；X 每天自动发一条新闻汇总和一张来自 xiyu999 的指数分享图。余额检查已按用户要求取消，仅保留 token 费用台账。重构进度和验收门见[当前交接](project-docs/handoff.md)。
+重构后的唯一对外产品为每天一期中文日报，只做加密货币，最多 10 条。采集只写评分缓存，入选内容才扩写背景；X 每天自动发一条新闻汇总和一张来自 xiyu999 的指数分享图。余额检查已按用户要求取消，仅保留 token 费用台账。重构进度和验收门见[当前交接](project-docs/handoff.md)。
 
 ## 开发与运行
 

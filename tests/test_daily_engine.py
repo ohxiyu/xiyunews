@@ -23,6 +23,11 @@ def test_wrong_units_and_invented_figures_are_caught(text, bad):
     assert engine.unsupported(text, SOURCE) == bad
 
 
+def test_version_numbers_must_match_exactly():
+    assert engine.unsupported("发布 v26.12.1 版本", "Teku v26.12.1 is out") == []
+    assert engine.unsupported("发布 1.27.0 版本", "Teku v26.12.1 is out") == ["1.27.0"]
+
+
 def test_the_writer_is_asked_again_and_ai_summaries_are_not_evidence(capsys):
     class Artifact(SimpleNamespace):
         pass

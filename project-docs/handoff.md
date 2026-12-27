@@ -9,12 +9,12 @@
 <!-- execution-pointer -->
 ```json
 {
-  "goal": "名称改为 xiyu.news，补齐无人值守的重试和提醒",
-  "issue": "https://github.com/ohxiyu/xiyunews/issues/440",
+  "goal": "日报专注加密货币，出刊前核对数字",
+  "issue": "https://github.com/ohxiyu/xiyunews/issues/443",
   "owner": "当前 Claude 会话",
-  "branch": "agent/brand-and-unattended",
-  "base": "ca9fec05d0f58ff5a618e27d41359a7972b4cf5c",
-  "status": "代码和测试已完成",
+  "branch": "agent/crypto-only",
+  "base": "8c7456d017c70aab20f18024152fda6b5c09e979",
+  "status": "三次试跑后完成，来源和打分已改为只做加密",
   "next": "核对首次 20:00 分享图、次日 8:00 出刊和新闻推文",
   "blockers": []
 }
