@@ -16,6 +16,13 @@ class SameOrigin(HTTPRedirectHandler):
 def digest(value):return hashlib.sha256(value).hexdigest()
 
 
+def same_page(live,staged):
+    # Cloudflare may add its analytics tag right before the closing body tag.
+    # Everything the build produced must still be served byte for byte.
+    end='</body></html>'
+    return staged.endswith(end) and live.startswith(staged.removesuffix(end)) and live.endswith(end)
+
+
 def matches(health,public,expected,*,build_key,artifact,home,edition_html):
     if health.get('status')!='ok' or health.get('service')!='xiyunews':return False
     if health.get('site_build_key')!=build_key or health.get('site_artifact_commit')!=artifact:return False
@@ -65,7 +72,7 @@ def main():
             # must never issue a new daily delivery receipt for an editorial root.
             if not args.daily_run_id and 'data-reader="daily-cards"' in home:
                 staged=Path('.edge-site/daily-home/index.html')
-                if '<link rel="canonical" href="https://xiyu.news/">' not in home or staged.is_file() and home!=staged.read_text('utf-8'):
+                if '<link rel="canonical" href="https://xiyu.news/">' not in home or staged.is_file() and not same_page(home,staged.read_text('utf-8')):
                     raise ValueError('daily cards homepage mismatch')
                 home=read('/daily-archive/')
             elif not args.daily_run_id and 'data-reader="editorial"' in home:
