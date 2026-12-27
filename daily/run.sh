@@ -14,4 +14,4 @@ if [ ! -d "$engine/.git" ]; then
 fi
 [ "$(git -C "$engine" rev-parse HEAD)" = "$revision" ] || { echo "::error::出刊程序版本不符"; exit 1; }
 uv sync --project "$engine" --frozen --extra dev
-uv run --project "$engine" --no-sync horizon --config config.json --data-dir "$data"
+PYTHONPATH="$engine" uv run --project "$engine" --no-sync python engine.py --config config.json --data-dir "$data"

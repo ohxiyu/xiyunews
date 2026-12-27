@@ -209,7 +209,7 @@ def test_every_source_feeds_the_crypto_profile_and_channels_have_readable_names(
     config = json.loads((ROOT / "daily/config.json").read_text())
     sources = config["sources"]
     channels = sources["telegram"]["channels"]
-    assert {s["profile"] for s in sources["rss"] + channels + sources["github"]} == {"crypto-news"}
+    assert {s["profile"] for s in sources["rss"] + channels} == {"crypto-news"}
     assert {c["channel"] for c in channels} <= set(cards.CHANNELS)
     assert set(config["processing"]["profile_settings"]) == {"crypto-news"}
 

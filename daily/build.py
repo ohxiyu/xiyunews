@@ -125,7 +125,7 @@ def heading(text: str) -> str:
 
 ORDER = ["安全", "监管", "市场", "行业", "宏观与市场", "AI 与科技"]  # 最后两个只在改为只做加密之前的旧刊里出现
 CHANNELS = {"wublockchainenglish": "吴说", "BWEnews": "方程式新闻", "binance_announcements": "币安公告", "okxannouncements": "OKX 公告", "upbit_news": "Upbit 公告",
-            "hyperliquid_announcements": "Hyperliquid 公告", "investigations": "ZachXBT", "bitcoin/bitcoin": "Bitcoin Core"}
+            "hyperliquid_announcements": "Hyperliquid 公告", "investigations": "ZachXBT"}
 SITE = "https://xiyu.news"
 NAME_ZH = "xiyu.news"
 KEEP = 3  # 网页只放最近几天
