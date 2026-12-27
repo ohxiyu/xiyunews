@@ -17,12 +17,24 @@ it("serves the self-contained cards page at the root with a closed policy", asyn
   expect(page.headers.get("X-Xiyu-Reader")).toBe("daily-cards");
   expect(page.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
   const policy = page.headers.get("Content-Security-Policy")!;
-  expect(policy).toContain("script-src 'unsafe-inline' https://static.cloudflareinsights.com;");
+  expect(policy).toContain("script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com;");
   expect(policy).toContain("connect-src 'self' https://cloudflareinsights.com;");
   const inner = ASSETS.fetch.mock.calls[0]![0];
   expect(new URL(inner.url).pathname).toBe("/daily-home/");
   expect(inner.headers.get("If-None-Match")).toBe("one");
   expect((await cardsRoute(get("/"), {ASSETS: assets(304)}))!.status).toBe(304);
+});
+it("serves lasting story pages without touching retired issue addresses", async () => {
+  const ASSETS = assets(200);
+  const page = (await cardsRoute(get("/news/2026-12-27/30552473/"), {ASSETS}))!;
+  expect(page.headers.get("X-Xiyu-Reader")).toBe("daily-story");
+  expect(page.headers.get("Content-Security-Policy")).toContain("img-src 'self' data: blob:;");
+  expect(new URL(ASSETS.fetch.mock.calls[0]![0].url).pathname).toBe("/news/2026-12-27/30552473/");
+  expect((await cardsRoute(get("/news/2026-12-27/7624d57d"), {ASSETS}))!.headers.get("Location")).toBe("https://xiyu.news/news/2026-12-27/7624d57d/");
+  expect(await cardsRoute(get("/news/2026-12-27/7624d57d/"), {ASSETS: assets(404)})).toBeNull();
+  for (const path of ["/news/2026-12-21/1/", "/news/2026-12-21/12/", "/news/2026-12-27/7624D57D/", "/news/2026-12-27/7624d57d/x"]) {
+    expect(await cardsRoute(get(path), {ASSETS})).toBeNull();
+  }
 });
 it("falls back to the signed editorial homepage when no cards were deployed", async () => {
   expect(await cardsRoute(get("/"), {ASSETS: assets(404)})).toBeNull();

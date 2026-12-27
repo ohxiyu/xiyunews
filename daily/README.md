@@ -16,6 +16,10 @@ xiyu.news 首页。每天北京时间 8:00 出一期，失败时 9:00 和 10:00 
 | 配色和版面 | `page.css`，品牌色在开头 |
 | 组件风格 | `ui/input.css`，再在 `ui` 里运行 `npm install` 和 `npm run build`。整页 CSS 加 JS 不超过 20,000 字节 |
 
+每条新闻有长期网址 `/news/日期/8 位代码/`，代码由来源链接算出，重新出刊也不变。所有已出刊的日期都会生成，不只最近三天。
+
+分享按钮打开的面板在 `share.js`，第一次点击才加载，不计入 20,000 字节。分享图在读者的浏览器里画，文字直接取自页面；二维码用 `ui/qr.js`，版本见 `ui/LICENSE-qrcode.txt`。
+
 标志来自 `brand/mark.svg`，不要单独改形状。
 
 停用或换回原首页：停掉 `xiyu.news Daily Cards`，并从 `cloudflare-unified.yml` 去掉生成首页那一步后重新发布，Worker 会自动显示原签名首页。

@@ -66,6 +66,28 @@ def test_three_days_sorted_by_score_with_sources_and_beijing_time(tmp_path):
     assert (out / "feed.xml").read_text("utf-8").count("<item>") == 3
 
 
+def test_every_story_keeps_its_own_address_after_leaving_the_homepage(tmp_path):
+    out, html = page(tmp_path)
+    links = re.findall(r'class="share" href="(/news/[^"]+)"', html)
+    assert len(links) == html.count("<article") and all(re.fullmatch(r"/news/\d{4}-\d{2}-\d{2}/[0-9a-f]{8}/", x) for x in links)
+    pages = {"/" + p.parent.relative_to(out).as_posix() + "/": p.read_text("utf-8") for p in out.glob("news/*/*/index.html")}
+    assert set(links) < set(pages) and any("/2026-12-24/" in x for x in pages)
+    for path, story in pages.items():
+        assert f'<link rel="canonical" href="https://xiyu.news{path}">' in story and story.count("<h1>") == 1
+        assert "<h1>标题甲" in story or "<h1>另一条新闻" in story
+        assert set(re.findall(r'href="(/news/[^"]+)"', story)) <= set(pages)
+        for bad in ("onerror", "javascript:", "referral", "<img"):
+            assert bad not in story.split("<main>")[1].split("</main>")[0]
+
+
+def test_share_panel_loads_only_shipped_files(tmp_path):
+    out, html = page(tmp_path)
+    assert 'import("/assets/daily/share.js")' in html
+    share = (out / "assets/daily/share.js").read_text("utf-8")
+    assert re.findall(r'from "\./([\w.]+)"', share) == ["qr.js"] and (out / "assets/daily/qr.js").is_file()
+    assert "https://" not in re.sub(r"https://(xiyu\.news|x\.com/intent/post)", "", share)
+
+
 def test_untrusted_markup_and_referral_links_are_removed(tmp_path):
     _, html = page(tmp_path)
     body = html.split("<main>")[1].split("</main>")[0]

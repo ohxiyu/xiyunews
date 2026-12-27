@@ -24,5 +24,15 @@ nav.tabs>a{padding-inline:10px;white-space:pre}
 footer b{font-weight:500;color:var(--foreground);margin-right:6px}
 body>footer{margin-top:24px;font-size:12px;color:var(--muted-foreground)}body>footer a{margin-left:8px;text-decoration:underline;text-underline-offset:3px}
 
+/* 分享图标。面板样式在 share.js */
+.share{display:grid;place-items:center;width:28px;height:28px;margin:-6px -7px -6px -2px;border-radius:7px;color:var(--muted-foreground)}.share:hover{background:var(--muted);color:var(--foreground)}
+.share svg,.sheet svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* 单条页面 */
+.one main,.one>footer{max-width:680px;margin-inline:auto}.story{padding-top:28px;font-size:17px;line-height:1.8}.story h1{font-size:30px;line-height:1.35;font-weight:600;margin:12px 0 18px;text-wrap:balance}
+.story section p+p{margin-top:14px}.story>footer{margin-top:22px;padding-top:18px;border-top:1px solid var(--border);font-size:15px;line-height:1.75;color:var(--muted-foreground)}.story>footer p+p{margin-top:8px}
+.read{display:inline-flex;align-items:center;height:40px;margin-top:24px;padding-inline:18px;border-radius:9px;background:var(--brand);color:var(--background);font-size:14px;font-weight:500}
+.more{margin-top:40px}.more h2{font-size:14px;font-weight:600;margin-bottom:6px}.more ul{list-style:none;margin:0;padding:0}.more a{display:block;padding:11px 0;border-top:1px solid var(--border);line-height:1.5}.more a:hover{color:var(--brand)}
+
 @media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.w2,.w3{grid-column:auto}.t2{grid-column:1/-1}}
-@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr);gap:10px}.t2{grid-column:auto}body{padding-inline:14px}.top{gap:10px;margin-inline:-14px;padding-inline:14px}.name svg{height:28px}.tabs{margin-left:auto}.x,.tabs span{display:none}nav.tabs>a{padding-inline:8px}.card:first-child>header>h3{font-size:20px}}
+@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr);gap:10px}.t2{grid-column:auto}body{padding-inline:14px}.top{gap:10px;margin-inline:-14px;padding-inline:14px}.name svg{height:28px}.tabs{margin-left:auto}.x,.tabs span{display:none}nav.tabs>a{padding-inline:8px}.card:first-child>header>h3{font-size:20px}.share{width:36px;height:36px;margin:-10px -11px -10px -4px}.one .x{display:block}.story h1{font-size:25px}.story{padding-top:18px;font-size:16px}}
