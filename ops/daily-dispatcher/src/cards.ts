@@ -13,7 +13,8 @@ export async function cardsRoute(request: Request, env: {ASSETS: Fetcher}): Prom
   if (page.status !== 200 && page.status !== 304) return null;
   const headers = new Headers(page.headers);
   headers.set("Cache-Control", "public, max-age=0, must-revalidate");
-  headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  // Cloudflare Web Analytics injects its script at the edge and reports to /cdn-cgi/rum.
+  headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Xiyu-Reader", "daily-cards");
