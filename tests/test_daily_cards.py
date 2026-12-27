@@ -58,7 +58,7 @@ def test_three_days_sorted_by_score_with_sources_and_beijing_time(tmp_path):
     assert html.index("<h3>标题甲") < html.index("<h3>另一条新闻")
     assert "/10" not in html and "标签" not in html
     assert html.count("</a><time>02:12</time>") == 2 and html.count("</a><time>12.27 02:12</time>") == 2
-    assert "<p><b>背景</b>说明甲</p>" in html and 'data-variant="secondary">加密</span>' in html
+    assert "<p><b>背景</b>说明甲</p>" in html and 'data-variant="secondary">安全</span>' in html
     assert '<link rel="canonical" href="https://xiyu.news/">' in html and 'data-reader="daily-cards"' in html
     ids = re.findall(r'\bid="([^"]+)"', html)
     assert len(ids) == len(set(ids))
@@ -176,7 +176,8 @@ def test_equal_scores_put_crypto_first_and_headings_are_uniform(tmp_path):
 
 
 def test_writers_cannot_cite_earlier_issues():
-    for profile in ("crypto", "finance", "tech"):
+    assert [p.parent.name for p in (ROOT / "daily/profiles").glob("*/profile.json")] == ["crypto-news"]
+    for profile in ("crypto",):
         folder = ROOT / f"daily/profiles/{profile}-news"
         assert "history_search" not in (folder / "profile.json").read_text() + (folder / "enrichment.md").read_text()
         assert "Never mention this publication" in (folder / "enrichment.md").read_text()
@@ -191,6 +192,32 @@ def test_writers_cannot_cite_earlier_issues():
 ])
 def test_one_event_in_two_sections_is_recognised(a, b, same):
     assert cards.same_event(a, b) is same
+
+
+@pytest.mark.parametrize("title, tags, name", [
+    ("Butter Network 被攻击，用户需撤销旧授权", "", "安全"),
+    ("中国拟禁止制造、销售和存放比特币矿机", "", "监管"),
+    ("比特币重回 5 万美元，为两周来最高", "", "市场"),
+    ("Scroll 投票通过，转型为私有 AI 网络", "#二层网络", "行业"),
+    ("Zcash 基金会要求用户立即转移资产", "#多签 , #安全漏洞", "安全"),
+])
+def test_crypto_stories_get_a_useful_topic(title, tags, name):
+    assert cards.topic(title, tags) == name
+
+
+def test_every_source_feeds_the_crypto_profile_and_channels_have_readable_names():
+    config = json.loads((ROOT / "daily/config.json").read_text())
+    sources = config["sources"]
+    channels = sources["telegram"]["channels"]
+    assert {s["profile"] for s in sources["rss"] + channels + sources["github"]} == {"crypto-news"}
+    assert {c["channel"] for c in channels} <= set(cards.CHANNELS)
+    assert set(config["processing"]["profile_settings"]) == {"crypto-news"}
+
+
+def test_preview_never_saves_publishes_or_posts():
+    text = (ROOT / ".github/workflows/daily-cards.yml").read_text()
+    for step in ("Save the edition on its own data branch", "Publish through the single Cloudflare workflow", "Ask for today's news post on X"):
+        assert "!inputs.preview" in text.split(f"- name: {step}")[1].split("run:")[0]
 
 
 def test_cross_section_duplicate_keeps_only_the_higher_ranked_story(tmp_path):

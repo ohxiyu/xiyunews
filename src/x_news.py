@@ -31,7 +31,7 @@ def weight(text: str) -> int:
 def compose(edition: dict) -> str:
     """Date plus the homepage's top headlines, in homepage order, never shortened mid-sentence."""
     day = date.fromisoformat(edition["date"])
-    text, count = f"{day.month} 月 {day.day} 日新闻\n", 0
+    text, count = f"{day.month} 月 {day.day} 日加密新闻\n", 0
     for story in edition["stories"]:
         title = " ".join(story["title"].split())
         # Links, mentions and tags would notify or point to someone unchecked.

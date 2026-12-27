@@ -11,6 +11,10 @@ on:
         description: 当天已有日报就不重新生成
         type: boolean
         default: false
+      preview:
+        description: 试跑：只生成预览文件，不保存、不发布、不发推
+        type: boolean
+        default: false
 
 concurrency:
   group: xiyunews-daily-cards
@@ -22,7 +26,7 @@ permissions:
 
 jobs:
   edition:
-    if: github.ref == 'refs/heads/main' && vars.XIYUNEWS_RUNTIME_MODE != 'maintenance'
+    if: (github.ref == 'refs/heads/main' || inputs.preview) && vars.XIYUNEWS_RUNTIME_MODE != 'maintenance'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -52,14 +56,26 @@ jobs:
         if: steps.plan.outputs.run == 'true'
         env:
           SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
-        run: bash daily/run.sh .daily-data
+        run: |
+          set -o pipefail
+          bash daily/run.sh .daily-data 2>&1 | tee edition.log
+      - name: Keep the preview without saving or publishing it
+        if: inputs.preview
+        uses: actions/upload-artifact@v6
+        with:
+          name: daily-preview
+          path: |
+            .daily-data/summaries/*
+            edition.log
+          include-hidden-files: true
+          retention-days: 7
       - name: Refuse to save an empty or broken edition
         if: steps.plan.outputs.run == 'true'
         run: >-
           uv run --no-project --with markdown==3.10.2 --with beautifulsoup4==4.15.0
           python daily/build.py .daily-data/summaries .check --expect "$(date -u +%F)"
       - name: Save the edition on its own data branch
-        if: steps.plan.outputs.run == 'true'
+        if: steps.plan.outputs.run == 'true' && !inputs.preview
         working-directory: .daily-data
         run: |
           git add summaries
@@ -67,10 +83,12 @@ jobs:
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "日报 $(date -u +%F)"
           git push -q origin HEAD:daily-data
       - name: Publish through the single Cloudflare workflow
+        if: '!inputs.preview'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run cloudflare-unified.yml --repo "$GITHUB_REPOSITORY" --ref main
       - name: Ask for today's news post on X
+        if: '!inputs.preview'
         env:
           GH_TOKEN: ${{ github.token }}
         # 当天只发一次，由回执保证；X 停用时不影响网站出刊
