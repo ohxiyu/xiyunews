@@ -12,6 +12,10 @@ UTC Cron保持 `26 23 * * *`、`36,46,56 23 * * *`、`*/5 * * * *`。07:26主派
 
 `POST /publication/check` 仍为既有受保护恢复入口，使用Bearer恢复凭据；GET/查询参数不能触发。精确变量 `XIYUNEWS_EDGE_ENABLED=true` 才启用统一链路，密钥缺失不回退或直接派发。删除GitHub旧watchdog/telegram-recovery/publication-state任务；不伪称有独立第三方备用时钟。
 
+## 卡片日报和 X
+
+同一个每十分钟的 Cron 在北京时间 08:00 触发 `daily-cards.yml`（09:00、10:00 只在当天还没成功时补），20:00 触发 X 分享图（20:20、20:40 只在没有回执时补）。逻辑在 `src/daily.ts`，GitHub 定时只作日报备用。
+
 ## 后台采集
 
 Feed Collection由Worker每五分钟检查，GitHub五分钟schedule备用。新近采集或任何活动任务不叠加；失败30分钟冷却，同一失败运行共享两次派发预算。实际频率受队列与采集耗时影响。

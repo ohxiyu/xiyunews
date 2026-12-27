@@ -1,11 +1,14 @@
 name: xiyu.news X Distribution
 
+# The Cloudflare Worker starts publish_card at 20:00 Beijing time; the daily
+# edition starts publish_news. GitHub's own schedule ran hours late.
 on:
-  schedule:
-    # 12:37 Beijing time, after the daily UTC data rollover.
-    - cron: '37 4 * * *'
   workflow_dispatch:
     inputs:
+      publish_news:
+        description: Post today's news roundup if it has no delivery receipt
+        type: boolean
+        default: false
       publish_card:
         description: Publish the latest share card if it has no delivery receipt
         type: boolean
@@ -39,7 +42,7 @@ jobs:
        (github.ref == 'refs/heads/main' &&
         (inputs.verify_only ||
          (vars.X_DELIVERY_ENABLED != 'false' &&
-          (github.event_name == 'schedule' || inputs.publish_card)))))
+          (inputs.publish_card || inputs.publish_news)))))
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -56,6 +59,7 @@ jobs:
           sparse-checkout: |
             src
             data
+            daily
 
       - uses: actions/setup-python@v6
         with:
@@ -78,7 +82,7 @@ jobs:
         run: uv run --no-sync python -m src.x_verification --account-only
 
       - name: Ensure Chrome can render Chinese labels
-        if: '!inputs.verify_only || inputs.capture_only'
+        if: inputs.capture_only || (inputs.publish_card && !inputs.verify_only)
         run: |
           if [ -z "$(fc-list ':lang=zh' -f '%{family}\n')" ]; then
             sudo apt-get update -qq
@@ -86,7 +90,7 @@ jobs:
           fi
 
       - name: Generate the live page's original share card
-        if: '!inputs.verify_only || inputs.capture_only'
+        if: inputs.capture_only || (inputs.publish_card && !inputs.verify_only)
         run: uv run --no-sync python -m src.x_share_card capture --card "$RUNNER_TEMP/x-card"
 
       - name: Keep the read-only capture preview
@@ -114,7 +118,7 @@ jobs:
           test -f "$RUNNER_TEMP/x-state/data/x-queue.json"
 
       - name: Publish one share card and save its receipt
-        if: github.ref == 'refs/heads/main' && !inputs.capture_only && !inputs.verify_only
+        if: github.ref == 'refs/heads/main' && inputs.publish_card && !inputs.capture_only && !inputs.verify_only
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -127,3 +131,22 @@ jobs:
           --config data/config.github.json
           --card "$RUNNER_TEMP/x-card"
           --queue "$RUNNER_TEMP/x-state" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Post today's news roundup and save its receipt
+        if: github.ref == 'refs/heads/main' && inputs.publish_news && !inputs.capture_only && !inputs.verify_only && !cancelled()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          X_CONSUMER_KEY: ${{ secrets.X_CONSUMER_KEY }}
+          X_CONSUMER_SECRET: ${{ secrets.X_CONSUMER_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+        run: |
+          set -euo pipefail
+          git -C "$RUNNER_TEMP/x-state" fetch -q --depth=1 origin daily-data
+          mkdir -p "$RUNNER_TEMP/edition"
+          git -C "$RUNNER_TEMP/x-state" archive FETCH_HEAD summaries | tar -x -C "$RUNNER_TEMP/edition"
+          uv run --no-sync python -m src.x_news \
+            --config data/config.github.json \
+            --summaries "$RUNNER_TEMP/edition/summaries" \
+            --queue "$RUNNER_TEMP/x-state" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -146,19 +146,25 @@ async def deliver(config: Config, card: Path, queue: Path, *, now: datetime | No
     if now is None and datetime.now(ZoneInfo(config.filtering.daily_timezone)).date().isoformat() != local_day:
         raise RuntimeError("The local date changed before publishing")
 
-    receipt = {
-        "source_day": source_day, "sha256": record["sha256"], "media_id": media_id,
-        "status": "pending", "attempted_at": (now or datetime.now(timezone.utc)).isoformat(),
-    }
-    days[local_day] = receipt
+    receipt = {"source_day": source_day, "sha256": record["sha256"], "media_id": media_id}
+    link = await send_once(publisher, "", receipt, queue, RECEIPTS, state, local_day, now=now)
+    print(f"Published xiyu999 {source_day}: {link}")
+
+
+async def send_once(publisher: XEditionPublisher, text: str, receipt: dict, queue: Path, relative: Path,
+                    state: dict, local_day: str, *, now: datetime | None = None) -> str:
+    """Save a pending receipt remotely, attempt the post once, then record what X proved."""
+    receipt |= {"status": "pending", "attempted_at": (now or datetime.now(timezone.utc)).isoformat()}
+    state["days"][local_day] = receipt
 
     def checkpoint() -> None:
+        path = queue / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        _atomic_write_text(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
-        push_checkpoint(queue, RECEIPTS)
+        _atomic_write_text(path, json.dumps(state, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        push_checkpoint(queue, relative)
 
     checkpoint()
-    outcome = await publisher.publish_post("", media_id=media_id)
+    outcome = await publisher.publish_post(text, media_id=receipt.get("media_id"))
     receipt["status"] = outcome.kind if outcome.kind in {"sent", "unknown"} else "failed"
     receipt["detail"] = outcome.detail
     if outcome.kind == "sent":
@@ -166,9 +172,8 @@ async def deliver(config: Config, card: Path, queue: Path, *, now: datetime | No
         receipt["sent_at"] = (now or datetime.now(timezone.utc)).isoformat()
     checkpoint()
     if outcome.kind != "sent":
-        raise RuntimeError(f"Share card {receipt['status']}: {outcome.detail}")
-    link = f"https://x.com/ohxiyu/status/{outcome.tweet_id}"
-    print(f"Published xiyu999 {source_day}: {link}")
+        raise RuntimeError(f"X post {receipt['status']}: {outcome.detail}")
+    return f"https://x.com/ohxiyu/status/{outcome.tweet_id}"
 
 
 def main() -> None:

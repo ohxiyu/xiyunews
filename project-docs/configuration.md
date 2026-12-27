@@ -37,7 +37,7 @@ uv run bmtnews --mode fetch --hours 24
 uv run bmtnews --mode publish --cutoff-hour 7
 ```
 
-采集、评分去重、扩写、出版分别由 `collection.py`、`selection.py`、`enrichment.py`、`publication.py` 负责，`orchestrator.py` 只协调每日刊期。每日 X 分享图由 `x_share_card.py` 独立执行。
+采集、评分去重、扩写、出版分别由 `collection.py`、`selection.py`、`enrichment.py`、`publication.py` 负责，`orchestrator.py` 只协调每日刊期。每日 X 新闻由 `x_news.py`、分享图由 `x_share_card.py` 独立执行。
 
 - 原始暂存：`data/staging-items.json`。
 - AI缓存：`data/analysis-cache.json`。
@@ -51,7 +51,7 @@ uv run bmtnews --mode publish --cutoff-hour 7
 
 用户已取消余额检查和余额预警。费用台账只将真实 token 用量换算为估计金额，未知模型标记未计价，不伪造账户余额或可用天数。
 
-X 沿用 OAuth 1.0a 四项 Actions 凭证，每天最多发布一张最新分享图。运行开关、触发时间和回执见 [X 分发](x-distribution.md)。
+X 沿用 OAuth 1.0a 四项 Actions 凭证，每天最多发布一条新闻汇总和一张最新分享图。运行开关、触发时间和回执见 [X 分发](x-distribution.md)。
 
 ## 部署边界
 

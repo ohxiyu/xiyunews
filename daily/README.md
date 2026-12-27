@@ -1,6 +1,6 @@
 # 卡片版日报
 
-xiyu.news 首页。每天北京时间 8:07 出一期，10:07 和 12:07 补跑，首页显示最近三天。
+xiyu.news 首页。每天北京时间 8:00 出一期，失败时 9:00 和 10:00 补跑，首页显示最近三天。
 
 流程：`.github/workflows/daily-cards.yml` 运行 `run.sh`，抓取、打分、写稿 → 结果存入 `daily-data` 分支 → 触发统一的 Cloudflare 工作流，用 `build.py` 生成首页和 `/feed.xml` 并发布。
 
