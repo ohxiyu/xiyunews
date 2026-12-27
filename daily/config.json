@@ -22,14 +22,6 @@
       "crypto-news": {
         "threshold": 7.0,
         "topic_dedup": true
-      },
-      "finance-news": {
-        "threshold": 7.0,
-        "topic_dedup": true
-      },
-      "tech-news": {
-        "threshold": 7.0,
-        "topic_dedup": true
       }
     }
   },
@@ -70,6 +62,27 @@
           "fetch_limit": 20,
           "category": "exchange",
           "profile": "crypto-news"
+        },
+        {
+          "channel": "wublockchainenglish",
+          "enabled": true,
+          "fetch_limit": 20,
+          "category": "crypto",
+          "profile": "crypto-news"
+        },
+        {
+          "channel": "hyperliquid_announcements",
+          "enabled": true,
+          "fetch_limit": 20,
+          "category": "exchange",
+          "profile": "crypto-news"
+        },
+        {
+          "channel": "investigations",
+          "enabled": true,
+          "fetch_limit": 20,
+          "category": "security",
+          "profile": "crypto-news"
         }
       ]
     },
@@ -79,22 +92,14 @@
         "url": "https://www.panewslab.com/zh/rss/newsflash.xml",
         "enabled": true,
         "category": "crypto",
-        "profile": [
-          "crypto-news",
-          "finance-news",
-          "tech-news"
-        ]
+        "profile": "crypto-news"
       },
       {
         "name": "ChainCatcher",
         "url": "https://www.chaincatcher.com/rss/clist",
         "enabled": true,
         "category": "crypto",
-        "profile": [
-          "crypto-news",
-          "finance-news",
-          "tech-news"
-        ]
+        "profile": "crypto-news"
       },
       {
         "name": "CoinDesk",
@@ -129,10 +134,59 @@
         "content_extractor": "trafilatura"
       },
       {
+        "name": "The Defiant",
+        "url": "https://thedefiant.io/api/feed",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "DL News",
+        "url": "https://www.dlnews.com/arc/outboundfeeds/rss/",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Protos",
+        "url": "https://protos.com/feed/",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Bitcoin Magazine",
+        "url": "https://bitcoinmagazine.com/feed",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news"
+      },
+      {
         "name": "Bitcoin Optech",
         "url": "https://bitcoinops.org/feed.xml",
         "enabled": true,
-        "category": "crypto",
+        "category": "bitcoin",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Bitcoin Core",
+        "url": "https://github.com/bitcoin/bitcoin/releases.atom",
+        "enabled": true,
+        "category": "bitcoin",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "慢雾",
+        "url": "https://slowmist.medium.com/feed",
+        "enabled": true,
+        "category": "security",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Tether",
+        "url": "https://tether.io/feed",
+        "enabled": true,
+        "category": "official",
         "profile": "crypto-news"
       },
       {
@@ -152,70 +206,19 @@
         "content_extractor": "trafilatura"
       },
       {
+        "name": "CFTC 执法",
+        "url": "https://www.cftc.gov/RSS/RSSENF/rssenf.xml",
+        "enabled": true,
+        "category": "policy",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
         "name": "美联储",
         "url": "https://www.federalreserve.gov/feeds/press_all.xml",
         "enabled": true,
-        "category": "macro",
-        "profile": "finance-news",
-        "content_extractor": "trafilatura"
-      },
-      {
-        "name": "美国经济分析局",
-        "url": "https://apps.bea.gov/rss/rss.xml",
-        "enabled": true,
-        "category": "macro",
-        "profile": "finance-news"
-      },
-      {
-        "name": "欧洲央行",
-        "url": "https://www.ecb.europa.eu/rss/press.html",
-        "enabled": true,
-        "category": "macro",
-        "profile": "finance-news"
-      },
-      {
-        "name": "WSJ Markets",
-        "url": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
-        "enabled": true,
-        "category": "macro",
-        "profile": "finance-news"
-      },
-      {
-        "name": "investingLive",
-        "url": "https://investinglive.com/feed/",
-        "enabled": true,
-        "category": "macro",
-        "profile": "finance-news"
-      },
-      {
-        "name": "OpenAI",
-        "url": "https://openai.com/news/rss.xml",
-        "enabled": true,
-        "category": "ai",
-        "profile": "tech-news",
-        "content_extractor": "trafilatura"
-      },
-      {
-        "name": "Google AI",
-        "url": "https://blog.google/technology/ai/rss/",
-        "enabled": true,
-        "category": "ai",
-        "profile": "tech-news"
-      },
-      {
-        "name": "TechCrunch AI",
-        "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
-        "enabled": true,
-        "category": "ai",
-        "profile": "tech-news",
-        "content_extractor": "trafilatura"
-      },
-      {
-        "name": "The Verge AI",
-        "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
-        "enabled": true,
-        "category": "ai",
-        "profile": "tech-news",
+        "category": "policy",
+        "profile": "crypto-news",
         "content_extractor": "trafilatura"
       }
     ]
@@ -224,33 +227,17 @@
     "time_window_hours": 24
   },
   "digest": {
-    "max_items": 12,
+    "max_items": 10,
     "profile_order": [
-      "crypto-news",
-      "finance-news",
-      "tech-news"
+      "crypto-news"
     ],
     "group_by": "profile",
     "category_groups": {
       "crypto": {
         "name": "加密",
-        "limit": 8,
+        "limit": 10,
         "categories": [
           "crypto-news"
-        ]
-      },
-      "macro": {
-        "name": "宏观与市场",
-        "limit": 4,
-        "categories": [
-          "finance-news"
-        ]
-      },
-      "ai": {
-        "name": "AI 与科技",
-        "limit": 4,
-        "categories": [
-          "tech-news"
         ]
       }
     }

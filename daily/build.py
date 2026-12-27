@@ -62,17 +62,30 @@ def load(path: Path) -> dict:
             link, text = node.find("a", href=True), node.get_text(" ", strip=True)
             score = re.search(r"([\d.]+)/10\s*$", text)
             stories.append({"title": re.sub(r"\s*⭐️?\s*[\d.?]+/10\s*$", "", text), "url": link["href"] if link else "", "score": float(score.group(1)) if score else 0,
-                            "section": section, "src": "", "text": "", "notes": []})
+                            "section": section, "tags": "", "src": "", "text": "", "notes": []})
         elif stories and node.name != "hr" and node.get_text(strip=True):
             fill(stories[-1], node, int(date[:4]))
+    for s in stories:
+        s["group"] = s["section"]
+        if s["section"] == "加密":
+            s["section"] = topic(s["title"], s["tags"])
     stories.sort(key=lambda s: (-s["score"], ORDER.index(s["section"]) if s["section"] in ORDER else len(ORDER)))  # 同分时加密在前
     kept = []
     for s in stories:
         # 出刊程序只在栏目内去重。同一件事进了两个栏目时，只留排在前面的那条
-        if not any(k["section"] != s["section"] and same_event(k["title"], s["title"]) for k in kept):
+        if not any(k["group"] != s["group"] and same_event(k["title"], s["title"]) for k in kept):
             # 网址用来源链接算出，同一天重新出刊、换了顺序也不变
             kept.append(s | {"path": f'/news/{date}/{hashlib.sha256((s["url"] or s["title"]).encode()).hexdigest()[:8]}/'})
     return {"date": date, "stories": kept}
+
+
+TOPICS = (("安全", "攻击|黑客|被盗|盗币|盗窃|漏洞|入侵|私钥|泄露|钓鱼|安全"), ("监管", "监管|法案|立法|新规|禁止|SEC|CFTC|执法|起诉|诉讼|制裁|牌照|税|政策|合规|央行"),
+          ("市场", "ETF|价格|行情|(?:比特币|以太坊|BTC|ETH).{0,6}(?:重回|跌破|突破|升破|涨|跌)|资金流|清算|期货|利率|加息|降息|增持|减持|储备|上线交易|下架|市场"))
+
+
+def topic(title: str, tags: str) -> str:
+    """只做加密以后，用细分主题代替统一的“加密”。先看标题，再看 AI 写的标签。"""
+    return next((name for text in (title, tags) for name, words in TOPICS if re.search(words, text)), "行业")
 
 
 def same_event(a: str, b: str) -> bool:
@@ -88,9 +101,11 @@ def fill(story: dict, node, year: int) -> None:
     """把一段内容归到来源、背景说明或正文。标签不能点，网页上不显示。"""
     text = node.get_text(" ", strip=True)
     if node.name == "p" and text.startswith("标签"):
+        story["tags"] = text
         return
     if node.name == "p" and re.match(r"^(rss|telegram|twitter|reddit|hackernews|github)\s·", text):
-        story["src"] = beijing(re.sub(r"^\w+\s·\s*", "", text), year)
+        name, dot, rest = re.sub(r"^\w+\s·\s*", "", text).partition(" · ")
+        story["src"] = beijing(CHANNELS.get(name.lstrip("@"), name) + dot + rest, year)
         return
     label = node.find("strong") if node.name == "p" else None
     if label and (m := re.fullmatch(r"「(.+)」", label.get_text(strip=True))):
@@ -108,7 +123,9 @@ def heading(text: str) -> str:
     return text
 
 
-ORDER = ["加密", "宏观与市场", "AI 与科技"]
+ORDER = ["安全", "监管", "市场", "行业", "宏观与市场", "AI 与科技"]  # 最后两个只在改为只做加密之前的旧刊里出现
+CHANNELS = {"wublockchainenglish": "吴说", "BWEnews": "方程式新闻", "binance_announcements": "币安公告", "okxannouncements": "OKX 公告", "upbit_news": "Upbit 公告",
+            "hyperliquid_announcements": "Hyperliquid 公告", "investigations": "ZachXBT"}
 SITE = "https://xiyu.news"
 NAME_ZH = "xiyu.news"
 KEEP = 3  # 网页只放最近几天
@@ -189,7 +206,7 @@ def build(src: Path, out: Path) -> int:
     desc = "；".join(s["title"] for s in days[0]["stories"][:3])
     page = shell(NAME_ZH, desc, "/", f'<nav class="tabs" aria-label="选择日期">{tabs}</nav>', "".join(map(day, days)))
     items = "".join(f'<item><title>{e(s["title"])}</title><link>{SITE}{s["path"]}</link><guid>{SITE}{s["path"]}</guid><category>{e(s["section"])}</category><pubDate>{format_datetime(datetime.fromisoformat(d["date"]).replace(tzinfo=timezone.utc))}</pubDate><description>{e(s["text"])}</description></item>' for d in days for s in d["stories"])
-    feed = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{NAME_ZH}</title><link>{SITE}/</link><description>每天早上更新的加密、宏观与 AI 新闻</description><language>zh-CN</language>{items}</channel></rss>'
+    feed = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{NAME_ZH}</title><link>{SITE}/</link><description>每天早上更新的加密货币新闻</description><language>zh-CN</language>{items}</channel></rss>'
     for folder in ("daily-home", "assets/daily"):
         (out / folder).mkdir(parents=True, exist_ok=True)
     (out / "daily-home/index.html").write_text(page, "utf-8")
