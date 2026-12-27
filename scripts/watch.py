@@ -10,7 +10,6 @@ from urllib.request import Request, urlopen
 
 TITLE = "自动运行异常"
 OWNER = "ohxiyu"
-NEWS_SINCE, CARD_SINCE = "2026-12-28", "2026-12-27"  # 自动发推从这两天开始
 WARN_DAYS = 14
 
 
@@ -22,9 +21,9 @@ def problems(now: datetime, home: str, news: dict, cards: dict, ready: dict) -> 
     found = []
     if f'id="{edition}"' not in home:
         found.append(f"首页没有 {edition} 的日报。常见原因：硅基流动余额不足或密钥失效。查看 xiyu.news Daily Cards 最近一次运行。")
-    for name, since, day, receipts in (("新闻推文", NEWS_SINCE, edition, news), ("xiyu999 分享图", CARD_SINCE, card, cards)):
+    for name, day, receipts in (("新闻推文", edition, news), ("xiyu999 分享图", card, cards)):
         status = receipts.get("days", {}).get(day, {}).get("status")
-        if day >= since and status != "sent":
+        if status != "sent":
             found.append(f"{day} 的{name}没有确认发出（{status or '没有回执'}）。先到 X 上看有没有，再查看 xiyu.news X Distribution 最近一次运行。")
     if ready.get("status") != "ready":
         found.append("Cloudflare 触发 GitHub 的权限失效，准点触发会停。需要更换 Worker 的 GITHUB_DISPATCH_TOKEN。")

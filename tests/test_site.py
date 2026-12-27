@@ -242,3 +242,9 @@ def test_documented_ai_addresses_all_exist(tmp_path):
         assert (out / path.lstrip("/").replace("{date}", "2026-12-27")).is_file()
     fields = set(json.loads((out / "api/latest.json").read_text("utf-8"))["items"][0])
     assert fields <= set(re.findall(r'"(\w+)"', json.dumps(spec)))
+
+
+def test_licenses_on_the_site_are_the_ones_in_the_repo(tmp_path):
+    out, _ = page(tmp_path)
+    for name, file in (("software-license", "LICENSE"), ("content-rights", "CONTENT-LICENSE.md"), ("third-party-notices", "THIRD_PARTY_NOTICES.md")):
+        assert (out / f"legal/{name}.txt").read_text("utf-8") == (ROOT / file).read_text("utf-8")

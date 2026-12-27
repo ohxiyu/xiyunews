@@ -1,6 +1,6 @@
 # xiyu.news 协作规则
 
-适用于人和 AI。先读[当前交接](project-docs/handoff.md)，运行问题看[运行说明](project-docs/operations.md)。
+适用于人和 AI。怎么运行、怎么暂停，看 [README](README.md)。
 
 ## 产品边界（所有者决定）
 
@@ -12,11 +12,10 @@
 
 ## 怎么改
 
-1. 一个任务一个 Issue、一个 `agent/*` 分支、一个 PR，从最新的 `main` 开始。
+1. 一个任务一个 `agent/*` 分支、一个 PR，从最新的 `main` 开始。PR 写清为什么改、怎么验证、还有什么没验证。
 2. 只改任务需要的部分，不覆盖别人的工作，不强推。
 3. 相关测试通过、CI 全绿后可以直接合并，合并后自动发布，不用再问。
 4. 以下操作要先得到所有者同意：手动写 `daily-data`、`x-queue`、`gh-pages`，改密钥，回滚，绕过工作流直接发布 Worker，永久删除分支或数据。
 5. 合并后看线上实际结果。没看到的就写“未验证”，不编造送达、余额、数据或事实。
-6. 更新 `project-docs/handoff.md`，保持一页。
 
 密钥只放在 GitHub Secrets 和 Cloudflare，任何文件、日志、Issue 里都不能出现。

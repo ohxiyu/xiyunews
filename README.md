@@ -23,7 +23,33 @@
 - `scripts/`：发布后核对和每日核对
 - `brand/`：标志母版
 
-出问题怎么办、怎么暂停、密钥放在哪，看[运行说明](project-docs/operations.md)。
+## 想做什么
+
+| 想做什么 | 怎么做 |
+|---|---|
+| 暂停所有自动推文 | 把仓库变量 `X_DELIVERY_ENABLED` 设为 `false`，恢复时改回 `true` |
+| 暂停出刊 | 在 GitHub Actions 停用 `xiyu.news Daily Cards` |
+| 试跑，不影响线上 | 运行 Daily Cards，勾选 `preview` |
+| 只重新发布网站 | 运行 `xiyu.news Deploy` |
+| 只看分享图，或核对 X 账号 | 运行 X Distribution，勾选 `capture_only` 或 `verify_only` |
+| 查看状态 | [/health](https://xiyu.news/health) 是线上版本，[/ready](https://xiyu.news/ready) 是触发权限和到期日 |
+
+每条推文先在 `x-queue` 分支存回执，再发一次。回执是 `pending` 或 `unknown` 时，先去 X 上看有没有发出，不要删回执重发。
+
+## 密钥
+
+| 名字 | 放在哪 | 用途 |
+|---|---|---|
+| `SILICONFLOW_API_KEY` | GitHub Secrets | 写稿 |
+| `X_CONSUMER_KEY`、`X_CONSUMER_SECRET`、`X_ACCESS_TOKEN`、`X_ACCESS_SECRET` | GitHub Secrets | 发推 |
+| `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` | GitHub Secrets | 发布 |
+| `GITHUB_DISPATCH_TOKEN` | Cloudflare Worker `xiyunews` | 准点触发。会到期，只需这个仓库的 Actions 读写和 Contents 只读权限 |
+
+## 不要删的分支和数据
+
+- `daily-data` 是所有日报，`x-queue` 是推文回执，`gh-pages` 是 2026-12-21 及以前的旧刊。
+- Worker 的 `RecoveryGate` 存着旧文章和旧快讯跳转，只读。不要改名、删除或新建空的替代它。
+- 2026-12-27 以前的代码在提交 [`7ef9ea8d`](https://github.com/ohxiyu/xiyunews/tree/7ef9ea8d553683c03e2addd4d7c236f6f97f86ed)。
 
 ## 给 AI 和开发者
 

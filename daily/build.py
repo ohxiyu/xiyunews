@@ -252,6 +252,9 @@ def build(src: Path, out: Path) -> int:
                                      + "".join(f"<url><loc>{SITE}{p}</loc>" + (f"<lastmod>{d}</lastmod>" if d else "") + "</url>" for p, d in pages) + "</urlset>", "utf-8")
     lost = '<article class="story"><h1>这个页面不存在</h1><section><p>链接可能写错了，也可能已经下线。</p></section><div class="next"><a class="read" href="/">看最新新闻</a></div></article>'
     (out / "404.html").write_text(shell(f"页面不存在 | {NAME_ZH}", "这个页面不存在", "/404.html", "", lost, ' class="one"').replace("<title>", '<meta name="robots" content="noindex"><title>', 1), "utf-8")
+    (out / "legal").mkdir(exist_ok=True)
+    for file, name in (("LICENSE", "software-license"), ("CONTENT-LICENSE.md", "content-rights"), ("THIRD_PARTY_NOTICES.md", "third-party-notices")):
+        shutil.copy(ROOT.parent / file, out / f"legal/{name}.txt")
     shutil.copy(ROOT / "icon.svg", out / "assets/daily/icon.svg")
     for file in ("ui/geist.woff2", "ui/qr.js", "share.js"):
         shutil.copy(ROOT / file, out / "assets/daily" / Path(file).name)

@@ -17,7 +17,7 @@
 | 配色和版面 | `page.css`，品牌色在开头 |
 | 版权、联系、开发者页面的文字 | `pages/*.md` |
 | 给 AI 读的版本 | `machine.py`，生成 `llms.txt`、JSON 接口、每页的 Markdown 和结构化数据，内容与网页相同 |
-| 组件风格 | `ui/input.css`，再在 `ui` 里运行 `npm install` 和 `npm run build`。整页 CSS 加 JS 不超过 20,000 字节 |
+| 组件风格 | 直接改 `ui/ui.css`，由 Basecoat 1.5.2 精简而来。整页 CSS 加 JS 不超过 20,000 字节 |
 
 每条新闻有长期网址 `/news/日期/8 位代码/`，代码由来源链接算出，重新出刊也不变。所有已出刊的日期都会生成，不只最近三天。
 
