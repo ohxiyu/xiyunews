@@ -59,4 +59,4 @@ def test_single_deployment_renders_without_collection_ai_or_channel_messages():
     assert {p.name for p in WORKFLOWS.glob("*.yml")} == {
         "ci.yml", "codeql.yml", "publication-runtime.yml", "feed-collection.yml",
         "daily-summary.yml", "x-distribution.yml", "cloudflare-unified.yml",
-        "daily-cards.yml"}
+        "daily-cards.yml", "daily-watch.yml"}

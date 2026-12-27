@@ -9,12 +9,12 @@
 <!-- execution-pointer -->
 ```json
 {
-  "goal": "日报卡片加分享按钮和单条页面",
-  "issue": "https://github.com/ohxiyu/xiyunews/issues/438",
+  "goal": "名称改为 xiyu.news，补齐无人值守的重试和提醒",
+  "issue": "https://github.com/ohxiyu/xiyunews/issues/440",
   "owner": "当前 Claude 会话",
-  "branch": "agent/share-button",
-  "base": "1a76f1c55951893ce7e4089aee8b3ef5000fc0c9",
-  "status": "代码和测试已完成，用户已确认预览",
+  "branch": "agent/brand-and-unattended",
+  "base": "ca9fec05d0f58ff5a618e27d41359a7972b4cf5c",
+  "status": "代码和测试已完成",
   "next": "核对首次 20:00 分享图、次日 8:00 出刊和新闻推文",
   "blockers": []
 }

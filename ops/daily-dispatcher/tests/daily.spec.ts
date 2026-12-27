@@ -27,12 +27,19 @@ it.each(["sent", "pending", "unknown", "failed"])("never repeats a card with a %
   expect(await send("12:20:00")).toBe("done");
   expect(posts).toHaveLength(0);
 });
-it("starts the edition at 08:00 and retries only until one succeeds", async () => {
-  const posts = github([run("completed", "success", "2026-12-27T04:58:00Z"), run("completed", "failure", "2026-12-28T00:00:20Z")]);
-  expect(await send("01:00:00")).toBe("edition_dispatched");
+it("retries the edition until the deployed homepage shows today", async () => {
+  // The run succeeded but its deployment did not: still not done.
+  const posts = github([run("completed", "success", "2026-12-28T00:00:20Z")]);
+  const live = (html: string) => dispatchDaily({...env, ASSETS: {fetch: async () => new Response(html)}} as unknown as Env, at("01:00:00"), at("01:00:00"));
+  expect(await live('<section id="2026-12-27">')).toBe("edition_dispatched");
   expect(await posts[0]!.json()).toEqual({ref: "main", inputs: {if_missing: true}});
-  github([run("completed", "success", "2026-12-28T00:00:20Z")]);
-  expect(await send("01:00:00")).toBe("done");
+  expect(await live('<section id="2026-12-28">')).toBe("done");
+  expect(posts).toHaveLength(1);
+});
+it("asks for the evening check at 21:30", async () => {
+  const posts = github([]);
+  expect(await send("13:30:00")).toBe("watch_dispatched");
+  expect(posts[0]!.url).toContain("/daily-watch.yml/dispatches");
 });
 it("does nothing off schedule, late, or while a run is active", async () => {
   const posts = github([run("in_progress", null, "2026-12-28T11:59:00Z")]);

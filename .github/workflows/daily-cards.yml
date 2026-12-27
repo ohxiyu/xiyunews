@@ -53,6 +53,11 @@ jobs:
         env:
           SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
         run: bash daily/run.sh .daily-data
+      - name: Refuse to save an empty or broken edition
+        if: steps.plan.outputs.run == 'true'
+        run: >-
+          uv run --no-project --with markdown==3.10.2 --with beautifulsoup4==4.15.0
+          python daily/build.py .daily-data/summaries .check --expect "$(date -u +%F)"
       - name: Save the edition on its own data branch
         if: steps.plan.outputs.run == 'true'
         working-directory: .daily-data

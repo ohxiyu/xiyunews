@@ -20,6 +20,8 @@ xiyu.news 首页。每天北京时间 8:00 出一期，失败时 9:00 和 10:00 
 
 分享按钮打开的面板在 `share.js`，第一次点击才加载，不计入 20,000 字节。分享图在读者的浏览器里画，文字直接取自页面；二维码用 `ui/qr.js`，版本见 `ui/LICENSE-qrcode.txt`。
 
-标志来自 `brand/mark.svg`，不要单独改形状。
+保存前会核对当天日报至少有 3 条，空的或残缺的不保存，下个整点重试。
+
+标志来自 `brand/mark.svg` 和 `brand/wordmark-path.svg`，不要单独改形状。
 
 停用或换回原首页：停掉 `xiyu.news Daily Cards`，并从 `cloudflare-unified.yml` 去掉生成首页那一步后重新发布，Worker 会自动显示原签名首页。

@@ -1,0 +1,33 @@
+name: xiyu.news Daily Watch
+
+# 核对日报和两条推文有没有真的发出，有问题开 Issue 通知所有者。只读，不补发。
+# 上午用 GitHub 定时，晚上由 Cloudflare 触发。一边停了，另一边仍能发现。
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@v6
+        with:
+          ref: x-queue
+          path: .x-queue
+          persist-credentials: false
+      - run: python3 scripts/daily_watch.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_DIR: .x-queue

@@ -110,10 +110,11 @@ def heading(text: str) -> str:
 
 ORDER = ["加密", "宏观与市场", "AI 与科技"]
 SITE = "https://xiyu.news"
-NAME_ZH = "xiyu 日报"
+NAME_ZH = "xiyu.news"
 KEEP = 3  # 网页只放最近几天
 
 
+X = '<svg class="xi" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"/></svg>'  # 图标来自 simple-icons（CC0）
 SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"/></svg>'
 FOOT = '由 AI 根据公开来源整理，可能有错，请以原文为准。不构成投资建议。时间为北京时间。<a href="/feed.xml">RSS</a> <a href="/legal/">版权与来源</a>'
 e = html.escape
@@ -138,10 +139,11 @@ def shell(title: str, desc: str, path: str, tabs: str, main: str, kind: str = ""
     return f"""<!doctype html>
 <html lang="zh-CN" data-reader="daily-cards"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{SITE}{path}">
-<meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta name="twitter:card" content="summary">
-<link rel="alternate" type="application/rss+xml" title="{NAME_ZH}" href="/feed.xml"><link rel="icon" type="image/svg+xml" href="/assets/daily/icon.svg">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a">
+<meta property="og:site_name" content="{NAME_ZH}"><meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta property="og:image" content="{SITE}/assets/images/bmtnews-social-v3.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@ohxiyu">
+<link rel="alternate" type="application/rss+xml" title="{NAME_ZH}" href="/feed.xml"><link rel="icon" type="image/svg+xml" href="/assets/daily/icon.svg"><link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 <style>{css}</style><script>{theme}</script></head>
-<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a>{tabs}<a class="x" href="https://x.com/ohxiyu" rel="noopener">关注 X</a></header>
+<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a>{tabs}<a class="x" href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu">{X}<span>关注</span></a></header>
 <main>{main}</main>
 <footer>{FOOT}</footer>
 <script>{script}</script></body></html>"""
@@ -153,7 +155,7 @@ def story_page(d: dict, s: dict) -> str:
     others = "".join(f'<li><a href="{o["path"]}">{e(o["title"])}</a></li>' for o in d["stories"] if o is not s)
     more = f'<nav class="more"><h2>{m} 月 {day} 日的其他新闻</h2><ul>{others}</ul></nav>' if others else ""
     read = f'<a class="read" href="{e(s["url"])}" rel="noopener" target="_blank">阅读原文</a>' if s["url"] else ""
-    main = f'<article class="story" data-date="{d["date"]}">{meta(s, d["date"], "")}<h1>{e(s["title"])}</h1><section>{s["text"]}</section>{notes(s)}{read}</article>{more}'
+    main = f'<article class="story" data-date="{d["date"]}">{meta(s, d["date"], "")}<h1>{e(s["title"])}</h1><section>{s["text"]}</section>{notes(s)}<div class="next">{read}<a href="https://x.com/ohxiyu" rel="noopener" target="_blank">{X}关注 @ohxiyu</a></div></article>{more}'
     desc = " ".join(BeautifulSoup(s["text"], "html.parser").get_text(" ").split())[:120]
     return shell(f'{e(s["title"])} | {NAME_ZH}', desc, s["path"], "", main, ' class="one"')
 
@@ -186,8 +188,8 @@ def build(src: Path, out: Path) -> int:
     tabs = "".join(f'<a href="#{d["date"]}">{when(d)[0]}.{when(d)[1]}<span>{when(d)[2]}</span></a>' for d in days)
     desc = "；".join(s["title"] for s in days[0]["stories"][:3])
     page = shell(NAME_ZH, desc, "/", f'<nav class="tabs" aria-label="选择日期">{tabs}</nav>', "".join(map(day, days)))
-    items = "".join(f'<item><title>{e(d["date"] + " " + d["stories"][0]["title"])}</title><link>{SITE}/#{d["date"]}</link><guid>{SITE}/#{d["date"]}</guid><pubDate>{format_datetime(datetime.fromisoformat(d["date"]).replace(tzinfo=timezone.utc))}</pubDate><description>{e("；".join(s["title"] for s in d["stories"]))}</description></item>' for d in days)
-    feed = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{NAME_ZH}</title><link>{SITE}/</link><description>{NAME_ZH}</description><language>zh-CN</language>{items}</channel></rss>'
+    items = "".join(f'<item><title>{e(s["title"])}</title><link>{SITE}{s["path"]}</link><guid>{SITE}{s["path"]}</guid><category>{e(s["section"])}</category><pubDate>{format_datetime(datetime.fromisoformat(d["date"]).replace(tzinfo=timezone.utc))}</pubDate><description>{e(s["text"])}</description></item>' for d in days for s in d["stories"])
+    feed = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{NAME_ZH}</title><link>{SITE}/</link><description>每天早上更新的加密、宏观与 AI 新闻</description><language>zh-CN</language>{items}</channel></rss>'
     for folder in ("daily-home", "assets/daily"):
         (out / folder).mkdir(parents=True, exist_ok=True)
     (out / "daily-home/index.html").write_text(page, "utf-8")
@@ -197,6 +199,11 @@ def build(src: Path, out: Path) -> int:
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "index.html").write_text(story_page(d, s), "utf-8")
     (out / "feed.xml").write_text(feed, "utf-8")
+    pages = [("/", days[0]["date"]), ("/legal/", "")] + [(s["path"], d["date"]) for d in every for s in d["stories"]]
+    (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                                     + "".join(f"<url><loc>{SITE}{p}</loc>" + (f"<lastmod>{d}</lastmod>" if d else "") + "</url>" for p, d in pages) + "</urlset>", "utf-8")
+    lost = '<article class="story"><h1>这个页面不存在</h1><section><p>链接可能写错了，也可能已经下线。</p></section><div class="next"><a class="read" href="/">看最新新闻</a></div></article>'
+    (out / "404.html").write_text(shell(f"页面不存在 | {NAME_ZH}", "这个页面不存在", "/404.html", "", lost, ' class="one"').replace("<title>", '<meta name="robots" content="noindex"><title>', 1), "utf-8")
     shutil.copy(ROOT / "icon.svg", out / "assets/daily/icon.svg")
     for file in ("ui/geist.woff2", "ui/qr.js", "share.js"):
         shutil.copy(ROOT / file, out / "assets/daily" / Path(file).name)
@@ -207,6 +214,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("summaries", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--expect", help="必须出成这一天，而且至少 3 条；用来在保存前拦下空日报")
     args = parser.parse_args()
+    if args.expect:
+        found = [load(p) for p in args.summaries.glob("*.md") if NAME.match(p.name) and args.expect in p.name]
+        count = len(found[0]["stories"]) if found else 0
+        if count < 3:
+            raise SystemExit(f"::error::{args.expect} 的日报只有 {count} 条，不保存，等下次重试")
     n = build(args.summaries, args.out)
     print(f"卡片日报：显示最近 {n} 天" if n else "没有可显示的日报，沿用原首页")

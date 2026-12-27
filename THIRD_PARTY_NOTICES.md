@@ -21,6 +21,7 @@ The daily cards homepage in `daily/` also uses:
   `daily/ui/LICENSE-Geist.txt`.
 - QR code generation from qrcode-generator, MIT License, retained in
   `daily/ui/LICENSE-qrcode.txt`.
+- The X icon from simple-icons, CC0 1.0. X is a trademark of its owner.
 - The Liberation Sans outlines of the existing wordmark, retained in
   `daily/ui/LICENSE-Liberation.txt`.
 - Editorial profile files by Thysrael, MIT License, retained in
