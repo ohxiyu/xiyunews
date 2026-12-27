@@ -37,6 +37,7 @@ def test_all_hosted_jobs_have_bounded_runtime() -> None:
         "daily-summary.yml": 30,
         "cloudflare-unified.yml": 30,
         "feed-collection.yml": 30,
+        "daily-cards.yml": 60,
     }
 
     for workflow_name, limit in expected_limits.items():
@@ -57,4 +58,5 @@ def test_single_deployment_renders_without_collection_ai_or_channel_messages():
     assert "production-edition" in deploy
     assert {p.name for p in WORKFLOWS.glob("*.yml")} == {
         "ci.yml", "codeql.yml", "publication-runtime.yml", "feed-collection.yml",
-        "daily-summary.yml", "x-distribution.yml", "cloudflare-unified.yml"}
+        "daily-summary.yml", "x-distribution.yml", "cloudflare-unified.yml",
+        "daily-cards.yml"}

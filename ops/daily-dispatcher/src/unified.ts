@@ -1,3 +1,4 @@
+import {cardsRoute} from "./cards";
 import {editorialRoute} from "./editorial";
 import {FEED_INTERVAL_MINUTES} from "./collection";
 import {legacyRoute} from "./legacy";
@@ -49,6 +50,8 @@ export default {
     if (path === "/api/_telegram-group.json") {
       return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
     }
+    const cards = await cardsRoute(request, env);
+    if (cards) return cards;
     const editorial = await editorialRoute(request, env);
     if (editorial) return editorial;
     const live = await legacyRoute(request, env);

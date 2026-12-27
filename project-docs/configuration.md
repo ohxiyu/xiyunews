@@ -1,5 +1,7 @@
 # 日报配置
 
+首页的卡片版日报使用独立配置，见 `daily/README.md`；模型、地址与密钥变量和下文一致，每天一次、约 200 条候选。以下为原日报管线。
+
 生产参数以 `data/config.github.json` 为准，Pydantic 字段与约束见 `src/models.py`。本地复制为忽略追踪的 `data/config.json`；凭证只通过环境变量注入，不写入 JSON。
 
 ## AI

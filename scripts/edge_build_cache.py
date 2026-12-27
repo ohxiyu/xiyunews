@@ -10,18 +10,20 @@ import subprocess
 import urllib.request
 
 MANIFEST = ".xiyunews-build-cache.json"
-INPUTS = ["docs", "src", "scripts", "ops/daily-dispatcher", "Gemfile", "Gemfile.lock", "pyproject.toml", "uv.lock", "_config.yml", ".github/workflows/cloudflare-unified.yml"]
+INPUTS = ["docs", "daily", "src", "scripts", "ops/daily-dispatcher", "Gemfile", "Gemfile.lock", "pyproject.toml", "uv.lock", "_config.yml", ".github/workflows/cloudflare-unified.yml"]
 
 
-def build_key(artifact, tree):
-    if not re.fullmatch(r"[a-f0-9]{40}", artifact):
+def build_key(artifact, tree, daily=""):
+    # The daily cards live on their own data branch, so their exact commit is
+    # part of the identity: a new edition must never be skipped as unchanged.
+    if not re.fullmatch(r"[a-f0-9]{40}", artifact) or not re.fullmatch(r"([a-f0-9]{40})?", daily):
         raise ValueError("artifact must be exact SHA")
-    return hashlib.sha256(b"xiyunews-build-v1:ruby3.3:python3.12\0" + artifact.encode() + b"\0" + tree).hexdigest()
+    return hashlib.sha256(b"xiyunews-build-v1:ruby3.3:python3.12\0" + artifact.encode() + b"\0" + daily.encode() + b"\0" + tree).hexdigest()
 
 
-def current_key(artifact):
+def current_key(artifact, daily):
     tree = subprocess.check_output(["git", "ls-tree", "-rz", "--full-tree", "HEAD", "--", *INPUTS])
-    return build_key(artifact, tree)
+    return build_key(artifact, tree, daily)
 
 
 def same_deployment(health, key, artifact, force=False):
@@ -88,11 +90,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("plan", "record", "verify"))
     parser.add_argument("--artifact")
+    parser.add_argument("--daily", default="")
     parser.add_argument("--key")
     parser.add_argument("--root", type=Path, default=Path(".edge-rendered"))
     args = parser.parse_args()
     if args.mode == "plan":
-        key = current_key(args.artifact or "")
+        key = current_key(args.artifact or "", args.daily)
         output("key", key)
         output("skip", str(same_deployment(public_health(), key, args.artifact, os.environ.get("FORCE_DEPLOY") == "true")).lower())
     else:

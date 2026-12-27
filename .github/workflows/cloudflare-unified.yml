@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'daily/**'
       - 'ops/daily-dispatcher/**'
       - 'scripts/**'
       - 'src/core_site.py'
@@ -79,24 +80,32 @@ jobs:
             scripts
             ops
             data
+            daily
             .github
       - uses: actions/checkout@v6
         with:
           ref: gh-pages
           path: .edge-source
           persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: daily-data
+          path: .daily-data
+          persist-credentials: false
       - name: Record immutable source and published artifact
         id: source
         run: |
           echo "code=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "artifact=$(git -C .edge-source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "daily=$(git -C .daily-data rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           python3 -c 'from datetime import date; import json; print("edition=" + date.fromisoformat(json.load(open(".edge-source/api/latest.json"))["date"]).isoformat())' >> "$GITHUB_OUTPUT"
       - name: Compare immutable inputs with the live version
         id: plan
         env:
           FORCE_DEPLOY: ${{ github.event.inputs.force_deploy || 'false' }}
           ARTIFACT_SHA: ${{ steps.source.outputs.artifact }}
-        run: python3 scripts/edge_build_cache.py plan --artifact "$ARTIFACT_SHA"
+          DAILY_SHA: ${{ steps.source.outputs.daily }}
+        run: python3 scripts/edge_build_cache.py plan --artifact "$ARTIFACT_SHA" --daily "$DAILY_SHA"
       - uses: actions/cache/restore@v5
         if: steps.plan.outputs.skip != 'true'
         id: render-cache
@@ -173,6 +182,11 @@ jobs:
       - name: Validate and stage public assets
         if: steps.plan.outputs.skip != 'true' && steps.cache-ready.outputs.valid == 'true'
         run: python3 scripts/prepare_edge_assets.py .edge-rendered .edge-site
+      - name: Add the daily cards homepage without collection or AI
+        if: steps.plan.outputs.skip != 'true'
+        run: >-
+          uv run --no-project --with markdown==3.10.2 --with beautifulsoup4==4.15.0
+          python daily/build.py .daily-data/summaries .edge-site
       - name: Deploy the single existing project without replacing operator vars
         if: steps.plan.outputs.skip != 'true'
         working-directory: ops/daily-dispatcher
