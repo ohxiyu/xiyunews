@@ -4,17 +4,17 @@
 
 原编辑后台、签名校验和文章隔离不变：/read/{id}/ 仅展示已审核发布的文章，/news/{date}/{rank}/ 提供旧简报单条正文，旧刊入口跳转当日合集。编辑后台仍可发布文章，但其首页暂不显示。禁止发送测试稿，禁止将后台令牌或私钥提交至仓库。
 
-原日报工作流已手动停用，保留原有采集、刊期和回执。不要为验证新首页恢复旧发稿工作流。X 每天自动发两条，所有者 2026-12-27 确定：出刊后一条新闻汇总，20:00 一张 xiyu999 分享图。首页允许 Cloudflare Web Analytics 加载和上报。
+原日报工作流已手动停用，保留原有采集、刊期和回执。不要为验证新首页恢复旧发稿工作流。X 每天自动发两条，所有者 2026-12-27 确定：出刊后一条新闻汇总，20:00 一张 xiyu999 分享图。首页允许 Cloudflare Web Analytics 加载和上报。每条新闻另有长期网址 `/news/日期/8 位代码/`，卡片和单条页面都有分享面板。
 
 <!-- execution-pointer -->
 ```json
 {
-  "goal": "X 每天自动发新闻汇总和 xiyu999 分享图",
-  "issue": "https://github.com/ohxiyu/xiyunews/issues/436",
+  "goal": "日报卡片加分享按钮和单条页面",
+  "issue": "https://github.com/ohxiyu/xiyunews/issues/438",
   "owner": "当前 Claude 会话",
-  "branch": "agent/x-news-and-evening-card",
-  "base": "b2e5763dc3493fa067d844d105f0ef1470f4ab2c",
-  "status": "代码和测试已完成",
+  "branch": "agent/share-button",
+  "base": "1a76f1c55951893ce7e4089aee8b3ef5000fc0c9",
+  "status": "代码和测试已完成，用户已确认预览",
   "next": "核对首次 20:00 分享图、次日 8:00 出刊和新闻推文",
   "blockers": []
 }

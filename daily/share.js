@@ -4,6 +4,15 @@ import qrcode from "./qr.js";
 const W = 1080, PAD = 88, INNER = W - PAD * 2, FONT = 'Geist,-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif';
 const $ = (html) => Object.assign(document.createElement("template"), { innerHTML: html }).content.firstElementChild;
 const words = "Segmenter" in Intl ? new Intl.Segmenter("zh", { granularity: "word" }) : null;
+const CSS = `
+.sheet{width:min(400px,calc(100vw - 28px));max-height:calc(100dvh - 28px);margin:auto;padding:0;border:0;border-radius:14px;background:var(--card);color:var(--foreground);box-shadow:0 0 0 1px var(--border),0 20px 50px rgb(0 0 0/.25)}
+.sheet[open]{display:flex;flex-direction:column}.sheet::backdrop{background:rgb(0 0 0/.45)}
+.sheet header{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 10px 16px;font-size:14px}.sheet b{font-weight:600}
+.sheet button,.acts a{display:grid;place-items:center;height:40px;border-radius:9px;background:var(--secondary);font-size:14px;font-weight:500;cursor:pointer}.sheet button:hover,.acts a:hover{background:color-mix(in srgb,var(--secondary) 85%,var(--foreground))}
+.sheet header button{width:36px;height:36px;background:none}
+.shot{flex:1;min-height:200px;overflow:auto;background:var(--muted);padding:16px}.shot img{display:block;width:100%;border-radius:6px;box-shadow:0 1px 6px rgb(0 0 0/.14)}.shot img:not([src]){visibility:hidden}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 16px 0}.sheet .main{background:#1d4c96;color:#fff}.sheet .main:hover{background:#173f7e}.sheet .main:disabled{opacity:.5}
+.sheet p{min-height:32px;padding:6px 16px 8px;text-align:center;font-size:12px;color:var(--muted-foreground)}`;
 let box, now;
 
 /** 从卡片上读出这条新闻，页面上写什么图上就是什么。 */
@@ -87,6 +96,7 @@ async function draw(s) {
 function build() {
   box = $(`<dialog class="sheet" aria-labelledby="sheet-t"><header><b id="sheet-t">分享这条新闻</b><button type="button" data-do="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
 <div class="shot"><img alt=""></div><div class="acts"><button type="button" class="main" data-do="image">复制图片</button><a target="_blank" rel="noopener">发到 X</a><button type="button" data-do="link">复制链接</button></div><p role="status"></p></dialog>`);
+  document.head.append($(`<style>${CSS}</style>`));
   document.body.append(box);
   const say = (text) => (box.querySelector("p").textContent = text);
   const act = {
