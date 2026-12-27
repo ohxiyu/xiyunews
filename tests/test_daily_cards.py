@@ -44,7 +44,7 @@ rss · The Block · 12月26日 18:12
 def page(tmp_path):
     src, out = tmp_path / "s", tmp_path / "o"
     src.mkdir()
-    low = MD.split("## 加密\n", 1)[1].replace("8.8/10", "7.1/10").replace("标题甲", "标题低")
+    low = MD.split("## 加密\n", 1)[1].replace("8.8/10", "7.1/10").replace("标题甲", "另一条新闻")
     for day in ("24", "25", "26", "27"):
         md = MD.replace("## 加密\n", "## 宏观与市场\n" + low + "\n## 加密\n") if day == "27" else MD
         (src / f"horizon-2026-12-{day}-zh.md").write_text(md, "utf-8")
@@ -55,7 +55,7 @@ def page(tmp_path):
 def test_three_days_sorted_by_score_with_sources_and_beijing_time(tmp_path):
     out, html = page(tmp_path)
     assert 'id="2026-12-25"' in html and "2026-12-24" not in html
-    assert html.index("<h3>标题甲") < html.index("<h3>标题低")
+    assert html.index("<h3>标题甲") < html.index("<h3>另一条新闻")
     assert "/10" not in html and "标签" not in html
     assert html.count("</a><time>02:12</time>") == 2 and html.count("</a><time>12.27 02:12</time>") == 2
     assert "<p><b>背景</b>说明甲</p>" in html and 'data-variant="secondary">加密</span>' in html
@@ -137,3 +137,21 @@ def test_writers_cannot_cite_earlier_issues():
         folder = ROOT / f"daily/profiles/{profile}-news"
         assert "history_search" not in (folder / "profile.json").read_text() + (folder / "enrichment.md").read_text()
         assert "Never mention this publication" in (folder / "enrichment.md").read_text()
+
+
+@pytest.mark.parametrize("a, b, same", [
+    ("黑客用 AI 攻击银企直连账户，有企业损失数百万", "黑客用 AI 攻击银企直联账户，有企业损失数百万", True),
+    ("朝鲜黑客入侵币安高管电脑", "朝鲜黑客用 AI 入侵币安员工", True),
+    ("Coinbase 遭黑客攻击，损失约 8600 万美元", "Antarctic Wallet 确认遭黑客攻击，承诺全额赔偿", False),
+    ("Coinbase 遭黑客攻击，损失约 8600 万美元", "Paribu 发布 1358 万美元被盗初报", False),
+    ("SK 海力士完成 HBM4E 研发并提前量产", "美光投资 250 亿美元，在纽约州建 HBM 封装厂", False),
+])
+def test_one_event_in_two_sections_is_recognised(a, b, same):
+    assert cards.same_event(a, b) is same
+
+
+def test_cross_section_duplicate_keeps_only_the_higher_ranked_story(tmp_path):
+    item = "### [{}](https://a.com/x) ⭐️ {}/10\n\n正文\n\nrss · A · 12月27日 01:00\n\n"
+    path = tmp_path / "horizon-2026-12-27-zh.md"
+    path.write_text("# 日报\n\n---\n\n## 宏观与市场\n\n" + item.format("黑客用 AI 攻击银企直连账户", 7.0) + "## AI 与科技\n\n" + item.format("黑客用 AI 攻击银企直联账户", 8.0) + item.format("SK 海力士提前量产 HBM4E", 7.0), "utf-8")
+    assert [s["title"] for s in cards.load(path)["stories"]] == ["黑客用 AI 攻击银企直联账户", "SK 海力士提前量产 HBM4E"]
