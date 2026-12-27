@@ -248,3 +248,13 @@ def test_licenses_on_the_site_are_the_ones_in_the_repo(tmp_path):
     out, _ = page(tmp_path)
     for name, file in (("software-license", "LICENSE"), ("content-rights", "CONTENT-LICENSE.md"), ("third-party-notices", "THIRD_PARTY_NOTICES.md")):
         assert (out / f"legal/{name}.txt").read_text("utf-8") == (ROOT / file).read_text("utf-8")
+
+
+def test_every_page_has_the_same_menu(tmp_path):
+    out, _ = page(tmp_path)
+    bars = {}
+    for path in out.rglob("*.html"):
+        nav = BeautifulSoup(path.read_text("utf-8"), "html.parser").select_one("header.top nav")
+        bars[path.relative_to(out).as_posix()] = [a["href"].lstrip("/") for a in nav.find_all("a")], [a["href"][-10:] for a in nav.select("[aria-current]")]
+    assert len({tuple(links) for links, _ in bars.values()}) == 1
+    assert bars["index.html"][1] == bars["news/2026-12-27/index.html"][1] == ["2026-12-27"] and bars["legal/index.html"][1] == []
