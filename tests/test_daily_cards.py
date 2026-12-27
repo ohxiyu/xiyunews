@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 import pytest
 
 from scripts.edge_build_cache import build_key
+from scripts.verify_daily_deployment import same_page
 
 ROOT = Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location("daily_cards_build", ROOT / "daily/build.py")
@@ -109,3 +110,12 @@ def test_producer_never_touches_main_or_gh_pages_and_deploys_through_one_workflo
     assert "gh workflow run cloudflare-unified.yml" in text
     deploy = (ROOT / ".github/workflows/cloudflare-unified.yml").read_text()
     assert deploy.index("daily/build.py") < deploy.index("npx wrangler deploy")
+
+
+def test_verification_tolerates_only_an_injected_tail(tmp_path):
+    _, html = page(tmp_path)
+    tail = "</body></html>"
+    beacon = html.removesuffix(tail) + '<script defer src="https://static.cloudflareinsights.com/beacon.min.js"></script>' + tail
+    assert same_page(html, html) and same_page(beacon, html)
+    assert not same_page(html.replace("标题甲", "标题乙"), html)
+    assert not same_page(html[: len(html) // 2], html) and not same_page("", html)
