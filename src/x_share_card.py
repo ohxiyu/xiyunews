@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 from zoneinfo import ZoneInfo
 
@@ -27,6 +28,11 @@ def iso_day(value: str) -> str:
     if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
         raise ValueError("Expected a calendar date in YYYY-MM-DD format")
     return value
+
+
+def is_current_card(alt: str, source_day: str) -> bool:
+    """The page may reword the label, but it must name the index and only this data date."""
+    return alt.startswith("xiyu999") and re.findall(r"\d{4}-\d{2}-\d{2}", alt) == [source_day]
 
 
 def check_png(image: bytes) -> None:
@@ -64,7 +70,7 @@ def capture(output: Path) -> None:
             image = page.locator("#share[open] #sh-img")
             image.wait_for(state="visible", timeout=10_000)
             alt = image.get_attribute("alt") or ""
-            if not alt.startswith(f"xiyu999 {source_day} ") or not (image.get_attribute("src") or "").startswith("blob:"):
+            if not is_current_card(alt, source_day) or not (image.get_attribute("src") or "").startswith("blob:"):
                 raise RuntimeError("The image does not match the page's current data")
             data_url = image.evaluate("""async img => {
                 const blob = await (await fetch(img.src)).blob();

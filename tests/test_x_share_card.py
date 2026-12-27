@@ -88,3 +88,15 @@ def test_failed_remote_checkpoint_prevents_the_post(tmp_path, monkeypatch):
     monkeypatch.setattr(x_share_card, "push_checkpoint", push)
     with pytest.raises(RuntimeError, match="queue write rejected"):
         asyncio.run(x_share_card.deliver(config, card, queue, now=NOW))
+
+
+@pytest.mark.parametrize("alt,expected", [
+    ("xiyu999 2026-12-26 读数 0.62，低估", True),
+    ("xiyu999比特币指数 2026-12-26 读数 0.62，低估", True),
+    ("xiyu999比特币指数 2026-12-25 读数 0.62，低估", False),
+    ("xiyu999比特币指数 2026-12-26 对比 2026-12-25", False),
+    ("ahr999 2026-12-26 读数 0.62", False),
+    ("", False),
+])
+def test_card_label_must_name_the_index_and_current_date(alt, expected):
+    assert x_share_card.is_current_card(alt, "2026-12-26") is expected

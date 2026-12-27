@@ -16,6 +16,9 @@ it("serves the self-contained cards page at the root with a closed policy", asyn
   expect(await page.text()).toBe("cards");
   expect(page.headers.get("X-Xiyu-Reader")).toBe("daily-cards");
   expect(page.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+  const policy = page.headers.get("Content-Security-Policy")!;
+  expect(policy).toContain("script-src 'unsafe-inline' https://static.cloudflareinsights.com;");
+  expect(policy).toContain("connect-src 'self' https://cloudflareinsights.com;");
   const inner = ASSETS.fetch.mock.calls[0]![0];
   expect(new URL(inner.url).pathname).toBe("/daily-home/");
   expect(inner.headers.get("If-None-Match")).toBe("one");
