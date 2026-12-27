@@ -52,7 +52,7 @@ function balance(c, text) {
 async function logo(color) {
   const svg = document.querySelector(".name svg").cloneNode(true);
   svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  svg.setAttribute("width", 563); svg.setAttribute("height", 104); svg.style.color = color;
+  const [, , w, h] = svg.getAttribute("viewBox").split(" "); svg.setAttribute("width", w); svg.setAttribute("height", h); svg.style.color = color;
   const img = new Image();
   img.src = "data:image/svg+xml," + encodeURIComponent(svg.outerHTML);
   await img.decode();
@@ -81,7 +81,7 @@ async function draw(s) {
   c.fillStyle = "#fafafa"; c.fillRect(0, 0, W, height);
   for (const step of steps) step();
   c.fillStyle = "#1d4c96"; c.fillRect(0, top, W, foot);
-  c.drawImage(await logo("#fff"), PAD - 4, top + 50, 368, 68);
+  const name = await logo("#fff"); c.drawImage(name, PAD, top + 48, 364, 364 * name.height / name.width);
   font(30); c.fillStyle = "#c9d6ec"; c.fillText("@ohxiyu", PAD, top + 164);
   // 微信里图片不能点，扫码回到这条新闻
   const qr = qrcode(0, "M"); qr.addData(s.url); qr.make();
