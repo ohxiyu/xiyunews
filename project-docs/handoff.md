@@ -12,10 +12,10 @@
   "goal": "首页换成卡片版日报并每天自动出刊",
   "issue": "https://github.com/ohxiyu/xiyunews/issues/429",
   "owner": "当前 Claude 会话",
-  "branch": "agent/daily-cards-quality",
-  "base": "3f8ef3c16f332e684fc9480455c120e0882b5a91",
-  "status": "首页已上线并自动出刊，修正首期暴露的排序和写作问题",
-  "next": "合并后重出当天一期，核对内容，再观察次日定时出刊",
+  "branch": "agent/daily-cards-dedup",
+  "base": "98bc924b08fb8b3ccf8e7330b62341786dac2c96",
+  "status": "首页已上线并自动出刊，补上跨栏目去重",
+  "next": "观察 12 月 28 日 8:07 首次定时出刊",
   "blockers": []
 }
 ```

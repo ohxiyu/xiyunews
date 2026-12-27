@@ -65,7 +65,21 @@ def load(path: Path) -> dict:
         elif stories and node.name != "hr" and node.get_text(strip=True):
             fill(stories[-1], node, int(date[:4]))
     stories.sort(key=lambda s: (-s["score"], ORDER.index(s["section"]) if s["section"] in ORDER else len(ORDER)))  # 同分时加密在前
-    return {"date": date, "stories": stories}
+    kept = []
+    for s in stories:
+        # 出刊程序只在栏目内去重。同一件事进了两个栏目时，只留排在前面的那条
+        if not any(k["section"] != s["section"] and same_event(k["title"], s["title"]) for k in kept):
+            kept.append(s)
+    return {"date": date, "stories": kept}
+
+
+def same_event(a: str, b: str) -> bool:
+    """两个标题的词块有一半以上相同，就当作同一件事。英文和数字按整词，中文按相邻两字。"""
+    def parts(text):
+        words = set(re.findall(r"[a-z]+|\d[\d.,]*", text.lower()))
+        return words | {run[i:i + 2] for run in re.findall(r"[\u4e00-\u9fff]+", text) for i in range(len(run) - 1)}
+    x, y = parts(a), parts(b)
+    return bool(x and y) and len(x & y) / min(len(x), len(y)) >= 0.5
 
 
 def fill(story: dict, node, year: int) -> None:
