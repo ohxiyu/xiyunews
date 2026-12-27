@@ -1,5 +1,6 @@
 """把出刊程序写好的 Markdown 变成首页和 RSS。不联网，不调用 AI。"""
 import argparse
+import hashlib
 import html
 import re
 import shutil
@@ -69,7 +70,8 @@ def load(path: Path) -> dict:
     for s in stories:
         # 出刊程序只在栏目内去重。同一件事进了两个栏目时，只留排在前面的那条
         if not any(k["section"] != s["section"] and same_event(k["title"], s["title"]) for k in kept):
-            kept.append(s)
+            # 网址用来源链接算出，同一天重新出刊、换了顺序也不变
+            kept.append(s | {"path": f'/news/{date}/{hashlib.sha256((s["url"] or s["title"]).encode()).hexdigest()[:8]}/'})
     return {"date": date, "stories": kept}
 
 
@@ -112,56 +114,92 @@ NAME_ZH = "xiyu 日报"
 KEEP = 3  # 网页只放最近几天
 
 
+SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"/></svg>'
+FOOT = '由 AI 根据公开来源整理，可能有错，请以原文为准。不构成投资建议。时间为北京时间。<a href="/feed.xml">RSS</a> <a href="/legal/">版权与来源</a>'
+e = html.escape
+
+
+def meta(s: dict, date: str, today: str) -> str:
+    name, _, time = s["src"].partition(" · ")
+    link = f'<a href="{e(s["url"])}" rel="noopener" target="_blank">{e(name or "原文")}</a>' if s["url"] else f"<span>{e(name)}</span>"
+    return (f'<div class="meta"><span class="badge" data-variant="secondary">{e(s["section"])}</span>{link}<time>{e(time.replace(" · ", "，").removeprefix(today))}</time>'
+            f'<a class="share" href="{s["path"]}" aria-label="分享：{e(s["title"])}" title="分享">{SHARE}</a></div>')
+
+
+def notes(s: dict) -> str:
+    text = "".join(f"<p><b>{e(k)}</b>{v}</p>" for k, v in s["notes"])
+    return f"<footer>{text}</footer>" if text else ""
+
+
+def shell(title: str, desc: str, path: str, tabs: str, main: str, kind: str = "") -> str:
+    """首页和单条页面共用的外壳。"""
+    css = "".join((ROOT / f).read_text("utf-8") for f in ("ui/ui.css", "page.css"))
+    theme, script, logo = ((ROOT / f).read_text("utf-8").strip() for f in ("theme.js", "page.js", "logo.svg"))
+    return f"""<!doctype html>
+<html lang="zh-CN" data-reader="daily-cards"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{SITE}{path}">
+<meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="{NAME_ZH}" href="/feed.xml"><link rel="icon" type="image/svg+xml" href="/assets/daily/icon.svg">
+<style>{css}</style><script>{theme}</script></head>
+<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a>{tabs}<a class="x" href="https://x.com/ohxiyu" rel="noopener">关注 X</a></header>
+<main>{main}</main>
+<footer>{FOOT}</footer>
+<script>{script}</script></body></html>"""
+
+
+def story_page(d: dict, s: dict) -> str:
+    """单条新闻的长期网址，内容和首页卡片相同。"""
+    _, m, day = map(int, d["date"].split("-"))
+    others = "".join(f'<li><a href="{o["path"]}">{e(o["title"])}</a></li>' for o in d["stories"] if o is not s)
+    more = f'<nav class="more"><h2>{m} 月 {day} 日的其他新闻</h2><ul>{others}</ul></nav>' if others else ""
+    read = f'<a class="read" href="{e(s["url"])}" rel="noopener" target="_blank">阅读原文</a>' if s["url"] else ""
+    main = f'<article class="story" data-date="{d["date"]}">{meta(s, d["date"], "")}<h1>{e(s["title"])}</h1><section>{s["text"]}</section>{notes(s)}{read}</article>{more}'
+    desc = " ".join(BeautifulSoup(s["text"], "html.parser").get_text(" ").split())[:120]
+    return shell(f'{e(s["title"])} | {NAME_ZH}', desc, s["path"], "", main, ' class="one"')
+
+
 def build(src: Path, out: Path) -> int:
-    """写入首页、字体、图标和 RSS，返回显示的天数。没有内容时什么都不写，线上沿用原首页。"""
-    days = sorted((load(p) for p in src.glob("*.md") if NAME.match(p.name)), key=lambda d: d["date"], reverse=True)
-    days = [d for d in days if d["stories"]][:KEEP]
+    """写入首页、单条页面、字体、图标和 RSS，返回首页显示的天数。没有内容时什么都不写，线上沿用原首页。"""
+    every = sorted((load(p) for p in src.glob("*.md") if NAME.match(p.name)), key=lambda d: d["date"], reverse=True)
+    every = [d for d in every if d["stories"]]
+    days = every[:KEEP]
     if not days:
         return 0
-    e, logo = html.escape, (ROOT / "logo.svg").read_text("utf-8").strip()
 
     def when(d):
         t = datetime.fromisoformat(d["date"])
         return t.month, t.day, "周" + "一二三四五六日"[t.weekday()]
 
-    def card(s, i, today, wide):
-        name, _, time = s["src"].partition(" · ")
-        link = f'<a href="{e(s["url"])}" rel="noopener" target="_blank">{e(name or "原文")}</a>' if s["url"] else e(name)
-        notes = "".join(f"<p><b>{e(k)}</b>{v}</p>" for k, v in s["notes"])
-        return (f'<article class="card{wide}" data-size="sm" id="{i}"><header><div class="meta"><span class="badge" data-variant="secondary">{e(s["section"])}</span>{link}<time>{e(time.replace(" · ", "，").removeprefix(today))}</time></div>'
-                f'<h3>{e(s["title"])}</h3></header><section>{s["text"]}</section>' + (f"<footer>{notes}</footer>" if notes else "") + "</article>")
+    def card(s, i, date, today, wide):
+        return (f'<article class="card{wide}" data-size="sm" data-date="{date}" id="{date}-{i}"><header>{meta(s, date, today)}'
+                f'<h3>{e(s["title"])}</h3></header><section>{s["text"]}</section>{notes(s)}</article>')
 
     def day(d):
         m, dd, week = when(d)
         n = len(d["stories"])
         # 让头条加宽，正好把每行填满：三栏时头条占 2 或 3 格，不够再让第 2 条占 2 格；两栏时同理
         lead = {2: " w2", 1: " w3", 0: " w3"}[n % 3] + " t2"
-        body = "".join(card(s, f'{d["date"]}-{i}', f"{m}.{dd} ", lead if i == 1 else (" w2" if i == 2 and n % 3 == 0 else "") + (" t2" if i == n and n % 2 == 0 else ""))
+        body = "".join(card(s, i, d["date"], f"{m}.{dd} ", lead if i == 1 else (" w2" if i == 2 and n % 3 == 0 else "") + (" t2" if i == n and n % 2 == 0 else ""))
                        for i, s in enumerate(d["stories"], 1))
         return f'<section class="day" id="{d["date"]}"><h2>{m} 月 {dd} 日<span>{week}，{n} 条</span></h2><div class="grid">{body}</div></section>'
 
     tabs = "".join(f'<a href="#{d["date"]}">{when(d)[0]}.{when(d)[1]}<span>{when(d)[2]}</span></a>' for d in days)
     desc = "；".join(s["title"] for s in days[0]["stories"][:3])
-    css = "".join((ROOT / f).read_text("utf-8") for f in ("ui/ui.css", "page.css"))
-    theme, script = ((ROOT / f).read_text("utf-8") for f in ("theme.js", "page.js"))
-    page = f"""<!doctype html>
-<html lang="zh-CN" data-reader="daily-cards"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{NAME_ZH}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{SITE}/">
-<meta property="og:title" content="{NAME_ZH}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}/"><meta name="twitter:card" content="summary">
-<link rel="alternate" type="application/rss+xml" title="{NAME_ZH}" href="/feed.xml"><link rel="icon" type="image/svg+xml" href="/assets/daily/icon.svg">
-<style>{css}</style><script>{theme}</script></head>
-<body id="top"><header class="top"><a class="name" href="#top" aria-label="{NAME_ZH}">{logo}</a><nav class="tabs" aria-label="选择日期">{tabs}</nav><a class="x" href="https://x.com/ohxiyu" rel="noopener">关注 X</a></header>
-<main>{"".join(map(day, days))}</main>
-<footer>由 AI 根据公开来源整理，可能有错，请以原文为准。不构成投资建议。时间为北京时间。<a href="/feed.xml">RSS</a> <a href="/legal/">版权与来源</a></footer>
-<script>{script}</script></body></html>"""
+    page = shell(NAME_ZH, desc, "/", f'<nav class="tabs" aria-label="选择日期">{tabs}</nav>', "".join(map(day, days)))
     items = "".join(f'<item><title>{e(d["date"] + " " + d["stories"][0]["title"])}</title><link>{SITE}/#{d["date"]}</link><guid>{SITE}/#{d["date"]}</guid><pubDate>{format_datetime(datetime.fromisoformat(d["date"]).replace(tzinfo=timezone.utc))}</pubDate><description>{e("；".join(s["title"] for s in d["stories"]))}</description></item>' for d in days)
     feed = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{NAME_ZH}</title><link>{SITE}/</link><description>{NAME_ZH}</description><language>zh-CN</language>{items}</channel></rss>'
     for folder in ("daily-home", "assets/daily"):
         (out / folder).mkdir(parents=True, exist_ok=True)
     (out / "daily-home/index.html").write_text(page, "utf-8")
+    for d in every:
+        for s in d["stories"]:
+            folder = out / s["path"].strip("/")
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "index.html").write_text(story_page(d, s), "utf-8")
     (out / "feed.xml").write_text(feed, "utf-8")
     shutil.copy(ROOT / "icon.svg", out / "assets/daily/icon.svg")
-    shutil.copy(ROOT / "ui/geist.woff2", out / "assets/daily/geist.woff2")
+    for file in ("ui/geist.woff2", "ui/qr.js", "share.js"):
+        shutil.copy(ROOT / file, out / "assets/daily" / Path(file).name)
     return len(days)
 
 
