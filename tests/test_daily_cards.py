@@ -181,6 +181,7 @@ def test_writers_cannot_cite_earlier_issues():
         folder = ROOT / f"daily/profiles/{profile}-news"
         assert "history_search" not in (folder / "profile.json").read_text() + (folder / "enrichment.md").read_text()
         assert "Never mention this publication" in (folder / "enrichment.md").read_text()
+        assert "Use only the supplied source content" in (folder / "enrichment.md").read_text()
 
 
 @pytest.mark.parametrize("a, b, same", [
