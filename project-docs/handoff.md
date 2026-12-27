@@ -10,4 +10,4 @@
 | 接下来 | 看 2026-12-28 的 8:00 出刊、新闻推文和 20:00 分享图是否正常 |
 | 要所有者做 | 2027-01-01 前更换 Cloudflare 里的 `GITHUB_DISPATCH_TOKEN` |
 
-2026-12-27 前的代码在标签 `before-cleanup-2026-12-27`。
+2026-12-27 前的代码在提交 [`7ef9ea8d`](https://github.com/ohxiyu/xiyunews/tree/7ef9ea8d553683c03e2addd4d7c236f6f97f86ed)。

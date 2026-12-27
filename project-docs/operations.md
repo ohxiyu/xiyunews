@@ -37,4 +37,4 @@
 
 - `gh-pages` 分支有 2026-12-21 及以前的旧刊，不再发布，不要删。
 - Worker 的 `RecoveryGate` 存着旧文章和旧快讯跳转，现在只读。不要改名、删除或新建空的替代它。
-- 2026-12-27 以前的代码在标签 [`before-cleanup-2026-12-27`](https://github.com/ohxiyu/xiyunews/tree/before-cleanup-2026-12-27)。
+- 2026-12-27 以前的代码在提交 [`7ef9ea8d`](https://github.com/ohxiyu/xiyunews/tree/7ef9ea8d553683c03e2addd4d7c236f6f97f86ed)。
