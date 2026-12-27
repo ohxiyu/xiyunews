@@ -1,0 +1,111 @@
+"""卡片日报首页：排序、清洗、体积和发布身份。不联网，不调用 AI。"""
+import importlib.util
+import json
+from pathlib import Path
+import re
+
+from bs4 import BeautifulSoup
+import pytest
+
+from scripts.edge_build_cache import build_key
+
+ROOT = Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location("daily_cards_build", ROOT / "daily/build.py")
+cards = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cards)
+
+MD = """# 每日速递 - 2026-12-27
+
+> 从 199 条内容中筛选出 1 条重要资讯。
+
+---
+
+**加密**
+1. [标题甲](#item-crypto-news-1) ⭐️ 8.8/10
+
+---
+
+## 加密
+
+<a id="item-crypto-news-1"></a>
+### [标题甲](https://a.com/x) ⭐️ 8.8/10
+
+正文<script>alert(1)</script> [坏](javascript:alert(1)) [返佣](https://web3.binance.com/referral?ref=ABC) <img src=x onerror=alert(1)>
+
+rss · The Block · 12月26日 18:12
+
+**「背景」** 说明甲
+
+**标签**: `#比特币`, `#安全`
+"""
+
+
+def page(tmp_path):
+    src, out = tmp_path / "s", tmp_path / "o"
+    src.mkdir()
+    low = MD.split("## 加密\n", 1)[1].replace("8.8/10", "7.1/10").replace("标题甲", "标题低")
+    for day in ("24", "25", "26", "27"):
+        md = MD.replace("## 加密\n", "## 宏观与市场\n" + low + "\n## 加密\n") if day == "27" else MD
+        (src / f"horizon-2026-12-{day}-zh.md").write_text(md, "utf-8")
+    assert cards.build(src, out) == 3
+    return out, (out / "daily-home/index.html").read_text("utf-8")
+
+
+def test_three_days_sorted_by_score_with_sources_and_beijing_time(tmp_path):
+    out, html = page(tmp_path)
+    assert 'id="2026-12-25"' in html and "2026-12-24" not in html
+    assert html.index("<h3>标题甲") < html.index("<h3>标题低")
+    assert "/10" not in html and "标签" not in html
+    assert html.count("</a><time>02:12</time>") == 2 and html.count("</a><time>12.27 02:12</time>") == 2
+    assert "<p><b>背景</b>说明甲</p>" in html and 'data-variant="secondary">加密</span>' in html
+    assert '<link rel="canonical" href="https://xiyu.news/">' in html and 'data-reader="daily-cards"' in html
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+    assert set(re.findall(r'href="#([^"]+)"', html)) <= set(ids)
+    assert (out / "feed.xml").read_text("utf-8").count("<item>") == 3
+
+
+def test_untrusted_markup_and_referral_links_are_removed(tmp_path):
+    _, html = page(tmp_path)
+    body = html.split("<main>")[1].split("</main>")[0]
+    for bad in ("<script", "onerror", "javascript:", "referral", "<img"):
+        assert bad not in body
+
+
+def test_page_is_self_contained_and_within_the_reader_budget(tmp_path):
+    out, html = page(tmp_path)
+    inline = BeautifulSoup(html, "html.parser").find_all(["style", "script"])
+    assert len(inline) == 3 and not any(x.attrs for x in inline)
+    assert sum(len(x.string.encode()) for x in inline) <= 20_000
+    assert 'rel="stylesheet"' not in html
+    for path in re.findall(r"/assets/daily/[\w.]+", html):
+        assert (out / path.lstrip("/")).is_file()
+
+
+def test_no_edition_writes_nothing_so_the_signed_homepage_stays(tmp_path):
+    assert cards.build(tmp_path, tmp_path / "o") == 0
+    assert not (tmp_path / "o").exists()
+
+
+def test_model_matches_the_existing_provider_without_a_stored_key():
+    ai = json.loads((ROOT / "daily/config.json").read_text())["ai"]
+    production = json.loads((ROOT / "data/config.github.json").read_text())["ai"]
+    for key in ("model", "base_url", "api_key_env"):
+        assert ai[key] == production[key]
+    assert ai["extra_body"] == {"enable_thinking": False} and "api_key" not in ai
+
+
+def test_a_new_edition_always_changes_the_deployment_identity():
+    keys = {build_key("a" * 40, b"tree", daily) for daily in ("", "b" * 40, "c" * 40)}
+    assert len(keys) == 3
+    with pytest.raises(ValueError):
+        build_key("a" * 40, b"tree", "daily-data")
+
+
+def test_producer_never_touches_main_or_gh_pages_and_deploys_through_one_workflow():
+    text = (ROOT / ".github/workflows/daily-cards.yml").read_text()
+    assert "git push -q origin HEAD:daily-data" in text and text.count("git push") == 1
+    assert "gh-pages" not in text and "wrangler" not in text
+    assert "gh workflow run cloudflare-unified.yml" in text
+    deploy = (ROOT / ".github/workflows/cloudflare-unified.yml").read_text()
+    assert deploy.index("daily/build.py") < deploy.index("npx wrangler deploy")

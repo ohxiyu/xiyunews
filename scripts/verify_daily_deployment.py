@@ -63,7 +63,12 @@ def main():
             # The signed index is the only homepage, even before the first approval.
             # A deployment can still verify the immutable archived daily, but
             # must never issue a new daily delivery receipt for an editorial root.
-            if not args.daily_run_id and 'data-reader="editorial"' in home:
+            if not args.daily_run_id and 'data-reader="daily-cards"' in home:
+                staged=Path('.edge-site/daily-home/index.html')
+                if '<link rel="canonical" href="https://xiyu.news/">' not in home or staged.is_file() and home!=staged.read_text('utf-8'):
+                    raise ValueError('daily cards homepage mismatch')
+                home=read('/daily-archive/')
+            elif not args.daily_run_id and 'data-reader="editorial"' in home:
                 if home != read('/read/') or '<link rel="canonical" href="https://xiyu.news/">' not in home:
                     raise ValueError('editorial homepage mismatch')
                 home=read('/daily-archive/')

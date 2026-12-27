@@ -1,0 +1,272 @@
+{
+  "ai": {
+    "provider": "openai",
+    "model": "deepseek-ai/DeepSeek-V3.2",
+    "base_url": "https://api.siliconflow.cn/v1",
+    "api_key_env": "SILICONFLOW_API_KEY",
+    "temperature": 0.3,
+    "max_tokens": 8192,
+    "extra_body": {
+      "enable_thinking": false
+    },
+    "languages": [
+      "zh"
+    ],
+    "analysis_concurrency": 5,
+    "enrichment_concurrency": 3
+  },
+  "processing": {
+    "profiles_dir": "profiles",
+    "default_profile": "crypto-news",
+    "profile_settings": {
+      "crypto-news": {
+        "threshold": 7.0,
+        "topic_dedup": true
+      },
+      "finance-news": {
+        "threshold": 7.0,
+        "topic_dedup": true
+      },
+      "tech-news": {
+        "threshold": 7.5,
+        "topic_dedup": true
+      }
+    }
+  },
+  "sources": {
+    "hackernews": {
+      "enabled": false
+    },
+    "reddit": {
+      "enabled": false
+    },
+    "telegram": {
+      "enabled": true,
+      "channels": [
+        {
+          "channel": "BWEnews",
+          "enabled": true,
+          "fetch_limit": 20,
+          "category": "crypto",
+          "profile": "crypto-news"
+        },
+        {
+          "channel": "binance_announcements",
+          "enabled": true,
+          "fetch_limit": 20,
+          "category": "exchange",
+          "profile": "crypto-news"
+        },
+        {
+          "channel": "okxannouncements",
+          "enabled": true,
+          "fetch_limit": 20,
+          "category": "exchange",
+          "profile": "crypto-news"
+        },
+        {
+          "channel": "upbit_news",
+          "enabled": true,
+          "fetch_limit": 20,
+          "category": "exchange",
+          "profile": "crypto-news"
+        }
+      ]
+    },
+    "rss": [
+      {
+        "name": "PANews",
+        "url": "https://www.panewslab.com/zh/rss/newsflash.xml",
+        "enabled": true,
+        "category": "crypto",
+        "profile": [
+          "crypto-news",
+          "finance-news",
+          "tech-news"
+        ]
+      },
+      {
+        "name": "ChainCatcher",
+        "url": "https://www.chaincatcher.com/rss/clist",
+        "enabled": true,
+        "category": "crypto",
+        "profile": [
+          "crypto-news",
+          "finance-news",
+          "tech-news"
+        ]
+      },
+      {
+        "name": "CoinDesk",
+        "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "The Block",
+        "url": "https://www.theblock.co/rss.xml",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "Cointelegraph",
+        "url": "https://cointelegraph.com/rss",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "Decrypt",
+        "url": "https://decrypt.co/feed",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "Bitcoin Optech",
+        "url": "https://bitcoinops.org/feed.xml",
+        "enabled": true,
+        "category": "crypto",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "美国 SEC",
+        "url": "https://www.sec.gov/news/pressreleases.rss",
+        "enabled": true,
+        "category": "policy",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "美国 CFTC",
+        "url": "https://www.cftc.gov/RSS/RSSGP/rssgp.xml",
+        "enabled": true,
+        "category": "policy",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "美联储",
+        "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+        "enabled": true,
+        "category": "macro",
+        "profile": "finance-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "美国经济分析局",
+        "url": "https://apps.bea.gov/rss/rss.xml",
+        "enabled": true,
+        "category": "macro",
+        "profile": "finance-news"
+      },
+      {
+        "name": "欧洲央行",
+        "url": "https://www.ecb.europa.eu/rss/press.html",
+        "enabled": true,
+        "category": "macro",
+        "profile": "finance-news"
+      },
+      {
+        "name": "WSJ Markets",
+        "url": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
+        "enabled": true,
+        "category": "macro",
+        "profile": "finance-news"
+      },
+      {
+        "name": "investingLive",
+        "url": "https://investinglive.com/feed/",
+        "enabled": true,
+        "category": "macro",
+        "profile": "finance-news"
+      },
+      {
+        "name": "OpenAI",
+        "url": "https://openai.com/news/rss.xml",
+        "enabled": true,
+        "category": "ai",
+        "profile": "tech-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "Google AI",
+        "url": "https://blog.google/technology/ai/rss/",
+        "enabled": true,
+        "category": "ai",
+        "profile": "tech-news"
+      },
+      {
+        "name": "TechCrunch AI",
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+        "enabled": true,
+        "category": "ai",
+        "profile": "tech-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "The Verge AI",
+        "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+        "enabled": true,
+        "category": "ai",
+        "profile": "tech-news",
+        "content_extractor": "trafilatura"
+      }
+    ]
+  },
+  "collection": {
+    "time_window_hours": 24
+  },
+  "digest": {
+    "max_items": 12,
+    "profile_order": [
+      "crypto-news",
+      "finance-news",
+      "tech-news"
+    ],
+    "group_by": "profile",
+    "category_groups": {
+      "crypto": {
+        "name": "加密",
+        "limit": 8,
+        "categories": [
+          "crypto-news"
+        ]
+      },
+      "macro": {
+        "name": "宏观与市场",
+        "limit": 4,
+        "categories": [
+          "finance-news"
+        ]
+      },
+      "ai": {
+        "name": "AI 与科技",
+        "limit": 4,
+        "categories": [
+          "tech-news"
+        ]
+      }
+    }
+  },
+  "webhook": {
+    "enabled": false,
+    "url_env": "TELEGRAM_SEND_URL",
+    "platform": "generic",
+    "delivery": "summary",
+    "languages": [
+      "zh"
+    ],
+    "request_body": {
+      "chat_id": "${TELEGRAM_CHAT_ID}",
+      "text": "#{message_title}\n\n#{summary?limit=3500&split=---}",
+      "disable_web_page_preview": true
+    }
+  }
+}
