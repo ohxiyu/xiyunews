@@ -17,11 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: scripts
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: x-queue
           path: .x-queue

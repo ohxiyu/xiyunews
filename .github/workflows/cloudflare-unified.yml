@@ -69,7 +69,7 @@ jobs:
         env:
           EXPECTED_SOURCE: ${{ inputs.expected_source }}
         run: '[[ "$EXPECTED_SOURCE" =~ ^[a-f0-9]{40}$ && "$EXPECTED_SOURCE" == "$GITHUB_SHA" ]]'
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.expected_source || 'main' }}
           persist-credentials: false
@@ -82,12 +82,12 @@ jobs:
             data
             daily
             .github
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: gh-pages
           path: .edge-source
           persist-credentials: false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: daily-data
           path: .daily-data
@@ -106,7 +106,7 @@ jobs:
           ARTIFACT_SHA: ${{ steps.source.outputs.artifact }}
           DAILY_SHA: ${{ steps.source.outputs.daily }}
         run: python3 scripts/edge_build_cache.py plan --artifact "$ARTIFACT_SHA" --daily "$DAILY_SHA"
-      - uses: actions/cache/restore@v5
+      - uses: actions/cache/restore@v6
         if: steps.plan.outputs.skip != 'true'
         id: render-cache
         with:
@@ -118,7 +118,7 @@ jobs:
         env:
           BUILD_KEY: ${{ steps.plan.outputs.key }}
         run: python3 scripts/edge_build_cache.py verify --key "$BUILD_KEY"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         if: steps.plan.outputs.skip != 'true'
         with:
           node-version: '24'
@@ -177,7 +177,7 @@ jobs:
           if [[ "$usage" =~ ^[0-9]+$ && "$usage" -lt 3221225472 ]]; then
             echo 'allowed=true' >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/cache/save@v5
+      - uses: actions/cache/save@v6
         if: steps.plan.outputs.skip != 'true' && steps.cache-ready.outputs.valid != 'true' && steps.render-cache.outputs.cache-hit != 'true' && steps.cache-capacity.outputs.allowed == 'true'
         with:
           path: .edge-rendered
@@ -212,7 +212,7 @@ jobs:
 
       - name: Download exact daily producer report when this is a publication
         if: github.event_name == 'workflow_run'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
@@ -236,7 +236,7 @@ jobs:
           python3 scripts/verify_daily_deployment.py "${args[@]}"
 
       - name: Preserve verified publication evidence for downstream delivery
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: production-edition
           path: production-edition.json
