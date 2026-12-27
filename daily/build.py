@@ -64,7 +64,7 @@ def load(path: Path) -> dict:
                             "section": section, "src": "", "text": "", "notes": []})
         elif stories and node.name != "hr" and node.get_text(strip=True):
             fill(stories[-1], node, int(date[:4]))
-    stories.sort(key=lambda s: -s["score"])
+    stories.sort(key=lambda s: (-s["score"], ORDER.index(s["section"]) if s["section"] in ORDER else len(ORDER)))  # 同分时加密在前
     return {"date": date, "stories": stories}
 
 
@@ -79,11 +79,20 @@ def fill(story: dict, node, year: int) -> None:
     label = node.find("strong") if node.name == "p" else None
     if label and (m := re.fullmatch(r"「(.+)」", label.get_text(strip=True))):
         label.decompose()
-        story["notes"].append((m.group(1), node.decode_contents().strip()))
-    else:
+        story["notes"].append((heading(m.group(1)), node.decode_contents().strip()))
+    elif node.name != "details":  # 检索用的参考链接只留在数据分支，卡片保留原文链接
         story["text"] += str(node)
 
 
+def heading(text: str) -> str:
+    """AI 起的小标题常有出入，统一成三种。"""
+    for word, name in (("背景", "背景"), ("影响", "影响"), ("后续", "接下来"), ("接下来", "接下来"), ("关注", "接下来")):
+        if word in text:
+            return name
+    return text
+
+
+ORDER = ["加密", "宏观与市场", "AI 与科技"]
 SITE = "https://xiyu.news"
 NAME_ZH = "xiyu 日报"
 KEEP = 3  # 网页只放最近几天

@@ -1,18 +1,18 @@
 # Evaluation goal
 
-Evaluate the importance of timely technology news for readers interested in software engineering, artificial intelligence, machine learning, computer systems, hardware, open source, and the technology industry.
+Judge how much a crypto trader or long-term Bitcoin holder needs to know this technology item today. The scores are ranked directly against crypto and macro news, so use the same scale: importance to money, security, and major companies, not technical novelty.
 
 # Scoring rubric
 
-- **9-10: Groundbreaking.** Major breakthroughs, paradigm shifts, major versions of widely used technology, significant research results, or industry-changing announcements.
-- **7-8: High value.** Important developments worth prompt attention, including technical deep-dives, novel approaches, insightful analysis, and valuable tools or libraries.
-- **5-6: Interesting.** Incremental improvements, useful tutorials, moderate community interest, or developments worth knowing but not urgent.
-- **3-4: Low priority.** Routine updates, common knowledge, shallow treatment, or content dominated by promotion.
-- **0-2: Noise.** Spam, off-topic material, trivial updates, or purely promotional content.
+- **9-10: Market-wide.** An AI or cryptography event that changes conditions for whole markets: a practical break of widely used encryption, or a new law that halts a major industry.
+- **7-8: Important.** Clear effect on major companies, supply, or security: chip export rules, a flagship release by a leading AI lab, a confirmed large-scale attack on banks or payment systems, a multi-billion-dollar investment.
+- **5-6: Useful.** Concrete but narrow: ordinary model or tool releases, open-source checkpoints, benchmark results, single research papers, personnel changes.
+- **3-4: Low value.** Tutorials, opinions, product tips, company commentary.
+- **0-2: Noise.** Promotion, memes, unsourced rumours.
 
 # Evaluation guidance
 
-Consider technical depth, novelty, likely impact, source quality, relevance to software engineering and AI systems, and concrete supporting details. Treat substantive community debate as additional evidence of value, but do not equate popularity with technical importance. Do not reward exaggerated headlines.
+Research papers, small or specialised models, and benchmark gains never score above 6, however novel. Consider source quality and whether concrete figures have a baseline. Do not reward exaggerated headlines.
 
 Use three to five specific topic tags.
 
