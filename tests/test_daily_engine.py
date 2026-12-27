@@ -42,3 +42,30 @@ def test_the_writer_is_asked_again_and_ai_summaries_are_not_evidence(capsys):
     user = "Title: x\nAnalysis summary: 被盗 630 亿美元\nTags: a\n\n# Source content\n\n$6.3 billion"
     result = asyncio.run(Enricher()._complete_model(Artifact, system="", user=user, error_message=""))
     assert result.title == "币安被盗 63 亿美元" and "核对未通过" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("block, allowed", [("summary", False), ("background", True)])
+def test_search_results_support_background_only_and_urls_never_count(block, allowed):
+    class Artifact(SimpleNamespace):
+        pass
+
+    class Enricher:
+        async def _complete_model(self, model, *, user, validator=None, **rest):
+            validator(rest["draft"])
+            return "ok"
+
+    engine.guard(SimpleNamespace(ContentEnricher=Enricher, GeneratedArtifact=Artifact))
+    user = "Title: x\n\n# Source content\n\n约 63 亿美元\n\n# Tool results\n\n[a](https://a.com/45000000000): 另一案涉及 630 亿美元"
+
+    def run(text):
+        draft = Artifact(title="x", blocks=[SimpleNamespace(id=block, content=text)])
+        return asyncio.run(Enricher()._complete_model(Artifact, user=user, draft=draft))
+
+    assert run("约 63 亿美元") == "ok"
+    with pytest.raises(ValueError):
+        run("约 450 亿美元")
+    if allowed:
+        assert run("约 630 亿美元") == "ok"
+    else:
+        with pytest.raises(ValueError):
+            run("约 630 亿美元")

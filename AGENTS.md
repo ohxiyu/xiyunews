@@ -6,7 +6,7 @@ These rules apply to people and coding agents. The 2026-11-22 daily and X scope 
 
 - The product publishes its Chinese edition on the website and posts one news roundup and one xiyu999 card per day on X. Production batch jobs run on GitHub-hosted compute with private Cloudflare publication state. Preserve historical receipts and keep private state off public branches.
 
-- The public product is one Chinese crypto/AI daily edition: 07:00 cutoff, 07:26 start, Asia/Shanghai. Background collection only scores and caches; it does not publish or send messages.
+- The public product is one Chinese crypto-only daily edition, started at 08:00 Asia/Shanghai (the owner narrowed it to crypto on 2026-12-27). Background collection only scores and caches; it does not publish or send messages.
 - The owner has discontinued xiyu.news backups. Do not install backup timers or upload database copies. Preserve active databases, delivery receipts and published history; other projects' backups are outside this scope.
 - Preserve already published editions and delivery receipts. Do not regenerate or resend history. Keep redirects for retired public addresses.
 - Keep copyright, licenses, source attribution and third-party notices.
