@@ -1,8 +1,8 @@
-# 卡片版日报
+# 内容和网页
 
-xiyu.news 首页。每天北京时间 8:00 出一期，失败时 9:00 和 10:00 补跑，首页显示最近三天。
+整个 xiyu.news 网站都从这里生成。首页显示最近三天，更早的在 `/news/日期/`。
 
-流程：`.github/workflows/daily-cards.yml` 运行 `run.sh`，抓取、打分、写稿 → 结果存入 `daily-data` 分支 → 触发统一的 Cloudflare 工作流，用 `build.py` 生成首页和 `/feed.xml` 并发布。
+流程：`.github/workflows/daily-cards.yml` 运行 `run.sh`，抓取、打分、写稿 → 结果存入 `daily-data` 分支 → `deploy.yml` 用 `build.py` 生成整个网站并发布。
 
 出刊程序是固定版本的 [Horizon](https://github.com/Thysrael/Horizon)（MIT），版本号写在 `run.sh`。
 
@@ -15,6 +15,8 @@ xiyu.news 首页。每天北京时间 8:00 出一期，失败时 9:00 和 10:00 
 | 每栏几条、总共几条 | `config.json` 的 `digest` |
 | 网页显示几天 | `build.py` 的 `KEEP` |
 | 配色和版面 | `page.css`，品牌色在开头 |
+| 版权、联系、开发者页面的文字 | `pages/*.md` |
+| 给 AI 读的版本 | `machine.py`，生成 `llms.txt`、JSON 接口、每页的 Markdown 和结构化数据，内容与网页相同 |
 | 组件风格 | `ui/input.css`，再在 `ui` 里运行 `npm install` 和 `npm run build`。整页 CSS 加 JS 不超过 20,000 字节 |
 
 每条新闻有长期网址 `/news/日期/8 位代码/`，代码由来源链接算出，重新出刊也不变。所有已出刊的日期都会生成，不只最近三天。
@@ -29,4 +31,4 @@ xiyu.news 首页。每天北京时间 8:00 出一期，失败时 9:00 和 10:00 
 
 标志来自 `brand/mark.svg` 和 `brand/wordmark-path.svg`，不要单独改形状。
 
-停用或换回原首页：停掉 `xiyu.news Daily Cards`，并从 `cloudflare-unified.yml` 去掉生成首页那一步后重新发布，Worker 会自动显示原签名首页。
+`archive/` 是旧站最后一期，已转成现在的格式。`static/` 里的文件原样发布，其中 `service-worker.js` 只用来清掉旧站留在读者浏览器里的缓存。

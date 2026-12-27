@@ -1,152 +1,100 @@
 name: xiyu.news X Distribution
 
-# The Cloudflare Worker starts publish_card at 20:00 Beijing time; the daily
-# edition starts publish_news. GitHub's own schedule ran hours late.
+# 每天两条：出刊后一条新闻（由 Daily Cards 触发），20:00 一张 xiyu999 分享图（由 Cloudflare 触发）。
 on:
   workflow_dispatch:
     inputs:
       publish_news:
-        description: Post today's news roundup if it has no delivery receipt
+        description: 发今天的新闻推文，已有回执就跳过
         type: boolean
         default: false
       publish_card:
-        description: Publish the latest share card if it has no delivery receipt
+        description: 发最新的分享图，已有回执就跳过
         type: boolean
         default: false
       capture_only:
-        description: Verify the live card and keep a PNG preview without posting
+        description: 只截图供下载，不发推
         type: boolean
         default: false
       verify_only:
-        description: Verify the X account without posting
+        description: 只核对 X 账号，不发推
         type: boolean
         default: false
 
 concurrency:
-  group: bmtnews-x-distribution
+  group: xiyunews-x
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write  # 只推送 x-queue
 
 env:
-  GIT_CONFIG_COUNT: '1'
-  GIT_CONFIG_KEY_0: http.version
-  GIT_CONFIG_VALUE_0: HTTP/1.1
+  TZ: Asia/Shanghai
+  X_DELIVERY_ENABLED: ${{ vars.X_DELIVERY_ENABLED }}
 
 jobs:
   post:
-    if: >-
-      vars.XIYUNEWS_RUNTIME_MODE != 'maintenance' &&
-      (inputs.capture_only ||
-       (github.ref == 'refs/heads/main' &&
-        (inputs.verify_only ||
-         (vars.X_DELIVERY_ENABLED != 'false' &&
-          (inputs.publish_card || inputs.publish_news)))))
-    permissions:
-      contents: write
+    if: inputs.capture_only || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
-    env:
-      TZ: Asia/Shanghai
-      X_DELIVERY_ENABLED: ${{ vars.X_DELIVERY_ENABLED }}
     steps:
-      - name: Checkout workflow source
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          filter: blob:none
-          sparse-checkout: |
-            src
-            data
-            daily
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
       - uses: astral-sh/setup-uv@v7
         with:
-          version: "0.11.32"
+          version: '0.11.32'
+      - run: uv sync --frozen --extra card
 
-      - name: Install locked delivery dependencies
-        run: uv sync --frozen --extra share-card
-
-      - name: Verify the existing account without posting
-        if: github.ref == 'refs/heads/main' && inputs.verify_only && !inputs.capture_only
-        env:
+      - name: Verify the account without posting
+        if: inputs.verify_only && !inputs.capture_only
+        env: &keys
           X_CONSUMER_KEY: ${{ secrets.X_CONSUMER_KEY }}
           X_CONSUMER_SECRET: ${{ secrets.X_CONSUMER_SECRET }}
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
-        run: uv run --no-sync python -m src.x_verification --account-only
+        run: uv run --no-sync python -m x.client
 
-      - name: Ensure Chrome can render Chinese labels
+      - name: Take the live page's own share card
         if: inputs.capture_only || (inputs.publish_card && !inputs.verify_only)
         run: |
           if [ -z "$(fc-list ':lang=zh' -f '%{family}\n')" ]; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           fi
-
-      - name: Generate the live page's original share card
-        if: inputs.capture_only || (inputs.publish_card && !inputs.verify_only)
-        run: uv run --no-sync python -m src.x_share_card capture --card "$RUNNER_TEMP/x-card"
-
-      - name: Keep the read-only capture preview
+          uv run --no-sync python -m x.card capture --card "$RUNNER_TEMP/x-card"
+      - uses: actions/upload-artifact@v6
         if: inputs.capture_only
-        uses: actions/upload-artifact@v6
         with:
           name: xiyu999-share-preview
           path: ${{ runner.temp }}/x-card/
           retention-days: 1
           if-no-files-found: error
 
-      - name: Restore the existing X audit branch
-        if: github.ref == 'refs/heads/main' && !inputs.capture_only && !inputs.verify_only
+      - name: Get the delivery receipts
+        if: (inputs.publish_card || inputs.publish_news) && !inputs.capture_only && !inputs.verify_only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
           gh auth setup-git
-          git init "$RUNNER_TEMP/x-state"
-          git -C "$RUNNER_TEMP/x-state" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git -C "$RUNNER_TEMP/x-state" config user.name 'github-actions[bot]'
-          git -C "$RUNNER_TEMP/x-state" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git -C "$RUNNER_TEMP/x-state" fetch --depth=1 origin x-queue
-          git -C "$RUNNER_TEMP/x-state" checkout -b x-queue FETCH_HEAD
-          test -f "$RUNNER_TEMP/x-state/data/x-queue.json"
+          git clone -q --depth 1 --branch x-queue "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/x-state"
+          cd "$RUNNER_TEMP/x-state"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          test -f data/x-share-cards.json  # 回执不见了就停，不能当成没发过
 
-      - name: Publish one share card and save its receipt
-        if: github.ref == 'refs/heads/main' && inputs.publish_card && !inputs.capture_only && !inputs.verify_only
+      - name: Post the share card once
+        if: inputs.publish_card && !inputs.capture_only && !inputs.verify_only
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          X_CONSUMER_KEY: ${{ secrets.X_CONSUMER_KEY }}
-          X_CONSUMER_SECRET: ${{ secrets.X_CONSUMER_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
-        run: >-
-          uv run --no-sync python -m src.x_share_card publish
-          --config data/config.github.json
-          --card "$RUNNER_TEMP/x-card"
-          --queue "$RUNNER_TEMP/x-state" | tee -a "$GITHUB_STEP_SUMMARY"
+        env: *keys
+        run: uv run --no-sync python -m x.card publish --card "$RUNNER_TEMP/x-card" --queue "$RUNNER_TEMP/x-state" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Post today's news roundup and save its receipt
-        if: github.ref == 'refs/heads/main' && inputs.publish_news && !inputs.capture_only && !inputs.verify_only && !cancelled()
+      - name: Post today's news once
+        if: inputs.publish_news && !inputs.capture_only && !inputs.verify_only && !cancelled()
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          X_CONSUMER_KEY: ${{ secrets.X_CONSUMER_KEY }}
-          X_CONSUMER_SECRET: ${{ secrets.X_CONSUMER_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+        env: *keys
         run: |
-          set -euo pipefail
           git -C "$RUNNER_TEMP/x-state" fetch -q --depth=1 origin daily-data
           mkdir -p "$RUNNER_TEMP/edition"
           git -C "$RUNNER_TEMP/x-state" archive FETCH_HEAD summaries | tar -x -C "$RUNNER_TEMP/edition"
-          uv run --no-sync python -m src.x_news \
-            --config data/config.github.json \
-            --summaries "$RUNNER_TEMP/edition/summaries" \
-            --queue "$RUNNER_TEMP/x-state" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run --no-sync python -m x.news --summaries "$RUNNER_TEMP/edition/summaries" --queue "$RUNNER_TEMP/x-state" | tee -a "$GITHUB_STEP_SUMMARY"

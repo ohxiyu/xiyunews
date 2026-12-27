@@ -1,33 +1,22 @@
-# xiyu.news collaboration
+# xiyu.news 协作规则
 
-These rules apply to people and coding agents. The 2026-11-22 daily and X scope supersedes the previous realtime deployment instructions.
+适用于人和 AI。先读[当前交接](project-docs/handoff.md)，运行问题看[运行说明](project-docs/operations.md)。
 
-## Product and boundaries
+## 产品边界（所有者决定）
 
-- The product publishes its Chinese edition on the website and posts one news roundup and one xiyu999 card per day on X. Production batch jobs run on GitHub-hosted compute with private Cloudflare publication state. Preserve historical receipts and keep private state off public branches.
+- 每天北京时间 8:00 出一期中文新闻，只做加密货币。
+- X 每天最多两条自动推文：早上的新闻和 20:00 的 xiyu999 分享图。结果不明的推文绝不自动重发，也不补发历史。
+- 不更换模型、并发、条数上限和付费方案，不自动充值或切换供应商，除非所有者同意。
+- 已出刊的内容、推文回执和旧地址跳转要保留。版权、许可和来源标注不能删。
+- 不做备份任务。不查余额。
 
-- The public product is one Chinese crypto-only daily edition, started at 08:00 Asia/Shanghai (the owner narrowed it to crypto on 2026-12-27). Background collection only scores and caches; it does not publish or send messages.
-- The owner has discontinued xiyu.news backups. Do not install backup timers or upload database copies. Preserve active databases, delivery receipts and published history; other projects' backups are outside this scope.
-- Preserve already published editions and delivery receipts. Do not regenerate or resend history. Keep redirects for retired public addresses.
-- Keep copyright, licenses, source attribution and third-party notices.
-- Never commit credentials, `.env`, private endpoints or generated runtime state. Secrets belong in Actions/Worker configuration.
-- Do not change models, concurrency, candidate caps, paid plans or quotas without the user's approval. No automatic paid-provider switch or top-up.
+## 怎么改
 
-## One task, one PR
+1. 一个任务一个 Issue、一个 `agent/*` 分支、一个 PR，从最新的 `main` 开始。
+2. 只改任务需要的部分，不覆盖别人的工作，不强推。
+3. 相关测试通过、CI 全绿后可以直接合并，合并后自动发布，不用再问。
+4. 以下操作要先得到所有者同意：手动写 `daily-data`、`x-queue`、`gh-pages`，改密钥，回滚，绕过工作流直接发布 Worker，永久删除分支或数据。
+5. 合并后看线上实际结果。没看到的就写“未验证”，不编造送达、余额、数据或事实。
+6. 更新 `project-docs/handoff.md`，保持一页。
 
-1. Read `agent.md` and `project-docs/handoff.md`; inspect current remote main, open work and the task Issue.
-2. Claim one bounded Issue with one owner, `agent/*` branch and isolated checkout from current main. Work serially when changes depend on the same modules.
-3. Keep the diff focused. Do not overwrite another person's work or force-push. `main` is the code source of truth; never merge generated branches into it.
-4. Run checks appropriate to the change. Before merge, reconcile current main and confirm all required CI is green.
-5. Standing owner authorization permits merging green, synchronized PRs and their normal automatic deployments without asking again. Never write generated branches manually, change secrets, roll back, or deploy a Worker manually without authorization for that action.
-6. State the change, validation and remaining limitations in the PR. Keep the one-page handoff current. Five-stage release records, screenshot commits and follow-up evidence PRs are not required.
-7. Verify ancestry before deleting a merged task branch; preserve unfinished work in a draft PR. Do not delete unrelated work.
-
-## Validation and delivery
-
-- Python 3.11+ and uv; use the lockfile. Update dependency locks only for dependency changes.
-- Preserve application VERSION/pyproject/uv.lock consistency and independent Worker package/lock consistency. Do not require a new release-note file for each change.
-- Use meaningful behavior tests, plus build/visual checks when presentation changes. A screenshot is optional; production claims require actual observations.
-- CI/governance must validate versions, relevant links and a small current task pointer, without requiring historical release archives or ceremonial evidence.
-- Follow the refactor stages in handoff. Report multi-day acceptance as pending until observed; never invent elapsed time, successful delivery, balances, analytics or source facts.
-- On 2026-11-09 the owner explicitly waived the X preview trial and authorized direct main-account operation after quality gates and API availability checks. On 2026-12-27 the owner set two automatic posts per day: the morning news roundup and the 20:00 xiyu999 card. Keep that limit, do not purchase/upgrade a plan, and never automatically retry an unknown delivery. Balance checking/alerts are disabled at the owner's request; retain token cost accounting.
+密钥只放在 GitHub Secrets 和 Cloudflare，任何文件、日志、Issue 里都不能出现。

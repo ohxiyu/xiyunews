@@ -44,14 +44,14 @@ App 图标为 512 方形、底色 R108，母版缩放 0.74、平移 (66.56, 66.5
 
 ## 4. 导出与版本管理
 
-依次执行 `python3 scripts/build_brand_assets.py`、`node scripts/render_brand_assets.mjs /absolute/path/to/sharp`、`python3 scripts/build_brand_assets.py --package`。SVG 字标已转曲；透明 PNG、单色版、组合字标、社交图、ICO 和平台尺寸均从母版导出。
+2026-12-27 起仓库不再保留导出脚本，需要时从提交 `7ef9ea8d`  取回。SVG 字标已转曲；透明 PNG、单色版、组合字标、社交图、ICO 和平台尺寸均从母版导出。
 
-v3 使用新的 `*-v3.*` URL；媒体页查询版本为 `brand-20261001`，资源包为 `bmtnews-media-kit-v3.zip`。旧 v1 / v2 版本化文件和 ZIP 保持原字节，继续服务旧缓存页面；通用别名指向当前版。以后必须创建新版本，不覆盖旧 URL 并假设缓存自动刷新。
+旧的媒体资源包和 v1 / v2 图标已随旧站下线，只在上述提交里保留。以后换标志要用新的文件名，不覆盖旧地址并假设缓存会自动刷新。
 
 已安装 PWA 的桌面图标刷新由系统与浏览器控制。使用现有网站更新提示，不强制刷新正在阅读的页面，不清空阅读记录或书签，不要求用户卸载应用。
 
 ## 5. 验收和权利边界
 
-发布前检查母版参数、三路径一致性、透明留白、单色、PNG 尺寸、ICO、maskable 安全区、ZIP 一致性及旧版字节保留。视觉检查覆盖网站页头、手机、暗色、媒体页和分享卡；发布后核对生产 HTML、manifest、Apple / favicon / social URL、ZIP 校验值与构建版本，本地预览或 PR 合并不等于上线验收。
+发布前检查母版参数、三路径一致性、透明留白、单色、PNG 尺寸和 ICO。视觉检查覆盖网站页头、手机、暗色和分享图；发布后核对线上的 favicon、Apple 图标和社交图。
 
 本规范不证明商标注册、原创性或排他性审查完成，也不授权移除第三方许可。字体许可保留在 `brand/LICENSE_LIBERATION.txt` 和 ZIP 的 `source/` 目录。
