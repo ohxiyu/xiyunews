@@ -119,3 +119,21 @@ def test_verification_tolerates_only_an_injected_tail(tmp_path):
     assert same_page(html, html) and same_page(beacon, html)
     assert not same_page(html.replace("标题甲", "标题乙"), html)
     assert not same_page(html[: len(html) // 2], html) and not same_page("", html)
+
+
+def test_equal_scores_put_crypto_first_and_headings_are_uniform(tmp_path):
+    item = "### [{}](https://a.com/x) ⭐️ 8.0/10\n\n正文\n\nrss · A · 12月27日 01:00\n\n**「{}」** 说明\n\n<details><summary>参考链接</summary><ul><li>x</li></ul></details>\n\n"
+    md = "# 日报\n\n---\n\n## AI 与科技\n\n" + item.format("科技", "具体影响") + "## 加密\n\n" + item.format("加密一", "后续关注") + item.format("加密二", "背景信息")
+    path = tmp_path / "horizon-2026-12-27-zh.md"
+    path.write_text(md, "utf-8")
+    stories = cards.load(path)["stories"]
+    assert [s["title"] for s in stories] == ["加密一", "加密二", "科技"]
+    assert [s["notes"][0][0] for s in stories] == ["接下来", "背景", "影响"]
+    assert all("参考链接" not in s["text"] for s in stories)
+
+
+def test_writers_cannot_cite_earlier_issues():
+    for profile in ("crypto", "finance", "tech"):
+        folder = ROOT / f"daily/profiles/{profile}-news"
+        assert "history_search" not in (folder / "profile.json").read_text() + (folder / "enrichment.md").read_text()
+        assert "Never mention this publication" in (folder / "enrichment.md").read_text()
