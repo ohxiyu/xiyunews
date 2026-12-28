@@ -270,6 +270,21 @@ describe("原始新闻面板", () => {
       ["US$2.5 trillion", "2.5万亿美元"], ["$10-12 million", "$10-12 million"], ["$5-billion-dollar", "$5-billion-dollar"], ["5M context", "5M context"], ["$76,000", "$76,000"]]) expect(amounts(english!).text).toBe(chinese);
   });
 
+  it("打开着的页面来问有没有更新：没变回 204，变了回新页面，没密码照样拒绝", async () => {
+    let text = item("One new thing", "https://g.com/1", "Mon, 28 Dec 2026 03:30:00 GMT");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? text : ""))));
+    const stub = await use(ai()), ask = async (have: string, auth: RequestInit = login("长 password")) => desk(get("/desk/?have=" + have, auth), {...secret(), DESK: env.DESK} as Env, now);
+    for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
+    const version = /data-v="([0-9a-f]{16})"/.exec(await (await ask("")).text())![1]!;
+    expect((await ask(version)).status).toBe(204);
+    expect((await ask(version, {})).status).toBe(401);
+    text += item("Two new things", "https://g.com/2", "Mon, 28 Dec 2026 03:40:00 GMT");
+    for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
+    const changed = await ask(version);
+    expect(changed.status).toBe(200);
+    expect(await changed.text()).toContain("译：Two new things");
+  });
+
   it("日期只接受最近七天", async () => {
     for (const [d, title] of [["2026-12-27", "12 月 27 日"], ["2020-01-01", "12 月 28 日"], ["<x>", "12 月 28 日"]]) {
       expect(await (await desk(get("/desk/?d=" + encodeURIComponent(d!), login("长 password")), {...secret(), DESK: env.DESK} as Env, now)).text()).toContain(`<h2>${title}</h2>`);

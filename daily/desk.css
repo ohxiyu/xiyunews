@@ -11,3 +11,5 @@
 .desk li.new{box-shadow:inset 3px 0 0 var(--btc)}
 .none{padding:28px 0;text-align:center;color:var(--muted-foreground)}.state{margin-top:12px;font-size:12px;line-height:1.6;color:var(--muted-foreground)}
 @media(max-width:620px){.desk li{grid-template-columns:40px minmax(0,1fr) 52px;gap:4px 8px;align-items:center;padding:10px 12px}.desk li>button{grid-column:3;grid-row:1}.desk li span{grid-column:2;grid-row:1;text-align:left}.desk li time{grid-row:1}.desk li div{grid-column:1/-1}.desk>header nav a:nth-child(n+4){display:none}.find :is(input,select){font-size:16px}}
+/* 正往下读时的新内容提示 */
+.fresh{position:sticky;top:64px;z-index:1;display:block;margin:0 auto 12px;height:34px;padding:0 16px;border:0;border-radius:17px;background:var(--primary);color:var(--primary-foreground);font:inherit;font-size:13px;cursor:pointer}.fresh[hidden]{display:none}.fresh:focus-visible{outline:2px solid var(--link);outline-offset:2px}
