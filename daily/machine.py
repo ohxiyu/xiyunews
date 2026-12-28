@@ -128,7 +128,7 @@ def story_ld(day: dict, story: dict) -> str:
     data = item(story, 1)
     node = {"@type": "NewsArticle", "headline": data["title"], "description": data["summary"][:200], "articleBody": "\n\n".join(filter(None, [data["summary"], *(data.get(k) for k in FIELDS.values())])),
             "url": data["url"], "mainEntityOfPage": data["url"], "datePublished": f"{day['date']}T08:00:00+08:00", "inLanguage": "zh-CN", "articleSection": data["section"], "keywords": data["tags"],
-            "image": f"{SITE}/assets/images/social-v5.png", "author": {"@id": ORG["@id"]}, "publisher": {"@id": ORG["@id"]}, "isAccessibleForFree": True}
+            "image": f"{SITE}/assets/images/social-v6.png", "author": {"@id": ORG["@id"]}, "publisher": {"@id": ORG["@id"]}, "isAccessibleForFree": True}
     if story["url"]:
         node |= {"isBasedOn": story["url"], "citation": {"@type": "CreativeWork", "name": data["source"]["name"], "url": story["url"]} | ({"datePublished": story["at"]} if story["at"] else {})}
     return ld(ORG, node)

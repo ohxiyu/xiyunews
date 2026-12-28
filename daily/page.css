@@ -1,21 +1,25 @@
 /* 组件样式来自 Basecoat（shadcn/ui 的 HTML 版），在 ui/ui.css。这里只有品牌色和版面 */
 @font-face{font-family:Geist;src:url(/assets/daily/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{--brand:#1d4c96;--background:#fafafa}.dark{--brand:#8fb0e6;--background:#0a0a0a}
+/* 配色与 xiyu.im 一致：比特币橙的顶栏配黑字，暖灰底，白卡片，蓝色只用在链接上 */
+:root{--btc:#f7931a;--on:#121212;--link:#1f5aa6;--background:#f4f3ef;--foreground:#141414;--card:#fff;--card-foreground:#141414;--border:#dcdad2;--muted:#f1f0eb;--muted-foreground:#66655f;--secondary:#ebe9e1;--secondary-foreground:#2f2e2b;--primary:#121212;--primary-foreground:#fff;--accent-foreground:#141414;--ring:#1f5aa6}
+.dark{--link:#79aef0;--background:#121316;--foreground:#ecebe6;--card:#1b1c20;--card-foreground:#ecebe6;--border:#2c2d33;--muted:#232429;--muted-foreground:#9b9a94;--secondary:#232429;--secondary-foreground:#cfcec8;--primary:#ecebe6;--primary-foreground:#121212;--accent-foreground:#ecebe6;--ring:#79aef0}
 html{scroll-padding-top:70px;scroll-behavior:smooth}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{max-width:1240px;margin:0 auto;padding:0 20px 28px;background:var(--background);color:var(--foreground);font-family:Geist,-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-size:14px;overflow-wrap:break-word}
 /* 菜单栏：只放标志和网站入口，每个页面都一样 */
-.top{position:sticky;top:0;z-index:1;display:flex;align-items:center;height:52px;border-image:linear-gradient(var(--background) calc(100% - 1px),var(--border) 0) fill 0/0/0 100vmax}
-.name{color:var(--brand)}.name svg{display:block;height:23.3px;width:auto}
+.top{position:sticky;top:0;z-index:1;display:flex;align-items:center;height:52px;color:var(--on);border-image:linear-gradient(var(--btc) 0 0) fill 0/0/0 100vmax}
+.name svg{display:block;height:23.3px;width:auto}
 .top nav{margin-left:auto;display:flex;gap:22px;height:100%}.top nav a{display:flex;align-items:center}.top nav a:last-child{margin:0 -9px;padding:0 9px}.xi{width:13px;height:13px;flex:none}
-.top nav a,.day>header{color:var(--muted-foreground)}.top nav a:hover,.day>header a:hover{color:var(--foreground)}.next a:hover{opacity:.85}
+.top nav a{font-weight:500}.day>header{color:var(--muted-foreground)}.top nav a:hover,.day>header a:hover{text-decoration:underline;text-underline-offset:4px}.next a:hover{opacity:.85}
 
 /* 每一期的标题 */
 .day>header{display:flex;align-items:baseline;gap:10px;margin:22px 0 14px}.day+.day>header{margin-top:40px}
+/* 打开的这一期，标题和菜单连成一整块橙色，和 xiyu.im 的首屏一样 */
+.day:first-child>header{margin:0 0 18px;padding:10px 0 18px;color:#4a3008;border-image:linear-gradient(var(--btc) 0 0) fill 0/0/0 100vmax}.day:first-child h2{font-size:30px;color:var(--on)}
 .day h2{margin:0;font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.02em;color:var(--foreground)}.day>header nav{margin-left:auto;display:flex;gap:20px;font-variant-numeric:tabular-nums}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .w2{grid-column:span 2}.w3{grid-column:1/-1}
-.card[data-size=sm]{gap:8px;box-shadow:0 0 0 1px color-mix(in srgb,var(--foreground) 9%,transparent),0 1px 2px rgb(0 0 0/.04)}
+.card[data-size=sm]{gap:8px;box-shadow:0 0 0 1px var(--border)}
 .card:has(>footer){padding-bottom:0!important}
 .card>header{gap:6px}
 .card[data-size=sm]>header>h3{font-size:16px;line-height:1.4;font-weight:600;text-wrap:pretty}
@@ -34,9 +38,9 @@ body>footer{margin-top:24px;font-size:12px;color:var(--muted-foreground)}body>fo
 /* 单条页面和说明页 */
 .one main,.one>footer{max-width:680px;margin-inline:auto}.story{padding-top:28px;font-size:17px;line-height:1.8}.story h1{font-size:30px;line-height:1.35;font-weight:600;margin:12px 0 18px;text-wrap:balance}
 .story section p+p{margin-top:14px}.story>footer{margin-top:22px;padding-top:18px;border-top:1px solid var(--border);font-size:15px;line-height:1.75;color:var(--muted-foreground)}.story>footer p+p{margin-top:8px}
-.next{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}.next a{display:flex;align-items:center;gap:8px;height:40px;padding-inline:18px;border-radius:9px;background:var(--secondary);font-size:14px;font-weight:500}.next .read{background:var(--brand);color:var(--background)}
-.more{margin-top:40px}.more h2{font-size:14px;font-weight:600;margin-bottom:6px}.more ul{list-style:none;margin:0;padding:0}.more a{display:block;padding:11px 0;border-top:1px solid var(--border);line-height:1.5}.more a:hover{color:var(--brand)}
+.next{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}.next a{display:flex;align-items:center;gap:8px;height:40px;padding-inline:18px;border-radius:9px;background:var(--secondary);font-size:14px;font-weight:500}.next .read{background:var(--primary);color:var(--primary-foreground)}
+.more{margin-top:40px}.more h2{font-size:14px;font-weight:600;margin-bottom:6px}.more ul{list-style:none;margin:0;padding:0}.more a{display:block;padding:11px 0;border-top:1px solid var(--border);line-height:1.5}.more a:hover{color:var(--link)}
 
 @media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.w2,.w3{grid-column:auto}.t2{grid-column:1/-1}}
-@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr);gap:10px}.t2{grid-column:auto}body{padding-inline:14px}.top nav{gap:16px}.day>header{gap:8px;margin:16px 0 12px}.day h2{font-size:22px}.day>header nav{gap:14px}.day>header span{display:none}.card:first-child>header>h3{font-size:20px}.share{width:36px;height:36px;margin:-10px -11px -10px -4px}.story h1{font-size:25px}.story{padding-top:18px;font-size:16px}}
+@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr);gap:10px}.t2{grid-column:auto}body{padding-inline:14px}.top nav{gap:16px}.day>header{gap:8px;margin-bottom:12px}.day:first-child>header{margin-bottom:14px;padding:6px 0 14px}.day h2{font-size:22px}.day:first-child h2{font-size:25px}.day>header nav{gap:14px}.day>header span{display:none}.card:first-child>header>h3{font-size:20px}.share{width:36px;height:36px;margin:-10px -11px -10px -4px}.story h1{font-size:25px}.story{padding-top:18px;font-size:16px}}
 @media(max-width:350px){.top nav a:nth-child(2){display:none}}

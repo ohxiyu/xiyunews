@@ -11,7 +11,7 @@ const CSS = `
 .sheet button,.acts a{display:flex;align-items:center;justify-content:center;gap:5px;height:40px;border-radius:9px;background:var(--secondary);font-size:14px;font-weight:500;cursor:pointer}.sheet button:hover,.acts a:hover{background:color-mix(in srgb,var(--secondary) 85%,var(--foreground))}
 .sheet header button{width:36px;height:36px;background:none}
 .shot{flex:1;min-height:200px;overflow:auto;background:var(--muted);padding:16px}.shot img{display:block;width:100%;border-radius:6px;box-shadow:0 1px 6px rgb(0 0 0/.14)}.shot img:not([src]){visibility:hidden}
-.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 16px 0}.sheet .xi{width:13px;height:13px;stroke:none}.sheet .main{background:#1d4c96;color:#fff}.sheet .main:hover{background:#173f7e}.sheet .main:disabled{opacity:.5}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 16px 0}.sheet .xi{width:13px;height:13px;stroke:none}.sheet .main{background:var(--primary);color:var(--primary-foreground)}.sheet .main:hover{background:var(--primary);opacity:.85}.sheet .main:disabled{opacity:.5}
 .sheet p{min-height:32px;padding:6px 16px 8px;text-align:center;font-size:12px;color:var(--muted-foreground)}`;
 let box, now;
 
@@ -67,29 +67,29 @@ async function draw(s) {
     for (const line of lines) { const at = y + height / 2; steps.push(() => { font(size, weight); c.fillStyle = color; c.fillText(line, PAD, at); }); y += height; }
   };
   const [, month, day] = s.date.split("-").map(Number);
-  put([`${month} 月 ${day} 日  ${s.section}`], 32, 44, "#1d4c96", 500); y += 28;
-  font(66, 600); put(balance(c, s.title), 66, 90, "#111", 600); y += 32;
-  for (const p of s.body) { font(38); put(wrap(c, p, INNER), 38, 64, "#333"); y += 16; }
+  put([`${month} 月 ${day} 日  ${s.section}`], 32, 44, "#1f5aa6", 500); y += 28;
+  font(66, 600); put(balance(c, s.title), 66, 90, "#141414", 600); y += 32;
+  for (const p of s.body) { font(38); put(wrap(c, p, INNER), 38, 64, "#2f2e2b"); y += 16; }
   for (const [name, p] of s.notes) {
     y += 16; font(32); const lines = wrap(c, name + "  " + p, INNER), first = y + 27;
-    put(lines, 32, 54, "#6b6b6b");
-    steps.push(() => { font(32, 500); c.fillStyle = "#fafafa"; c.fillRect(PAD, first - 26, c.measureText(name).width, 52); c.fillStyle = "#111"; c.fillText(name, PAD, first); });
+    put(lines, 32, 54, "#66655f");
+    steps.push(() => { font(32, 500); c.fillStyle = "#f4f3ef"; c.fillRect(PAD, first - 26, c.measureText(name).width, 52); c.fillStyle = "#141414"; c.fillText(name, PAD, first); });
   }
-  y += 24; put(["来源：" + s.source + "，由 AI 整理"], 28, 44, "#8a8a8a"); y += 64;
+  y += 24; put(["来源：" + s.source + "，由 AI 整理"], 28, 44, "#7a7973"); y += 64;
   const foot = 232, height = Math.max(y + foot, 1080), top = height - foot;
   canvas.width = W; canvas.height = height; c.textBaseline = "middle";
-  c.fillStyle = "#fafafa"; c.fillRect(0, 0, W, height);
+  c.fillStyle = "#f4f3ef"; c.fillRect(0, 0, W, height);
   for (const step of steps) step();
-  c.fillStyle = "#1d4c96"; c.fillRect(0, top, W, foot);
-  const name = await logo("#fff"); c.drawImage(name, PAD, top + 48, 364, 364 * name.height / name.width);
-  font(30); c.fillStyle = "#c9d6ec"; c.fillText("@ohxiyu", PAD, top + 164);
+  c.fillStyle = "#f7931a"; c.fillRect(0, top, W, foot);
+  const name = await logo("#121212"); c.drawImage(name, PAD, top + 48, 364, 364 * name.height / name.width);
+  font(30); c.fillStyle = "#4a3008"; c.fillText("@ohxiyu", PAD, top + 164);
   // 微信里图片不能点，扫码回到这条新闻
   const qr = qrcode(0, "M"); qr.addData(s.url); qr.make();
   const n = qr.getModuleCount(), cell = Math.floor(148 / n), size = cell * n, x0 = W - PAD - size - 14, y0 = top + (foot - size) / 2;
   c.fillStyle = "#fff"; c.beginPath(); c.roundRect(x0 - 14, y0 - 14, size + 28, size + 28, 12); c.fill();
-  c.fillStyle = "#111";
+  c.fillStyle = "#141414";
   for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) c.fillRect(x0 + k * cell, y0 + r * cell, cell, cell);
-  font(26); c.fillStyle = "#c9d6ec"; c.textAlign = "right"; c.fillText("扫码看更多", x0 - 36, top + foot / 2); c.textAlign = "left";
+  font(26); c.fillStyle = "#4a3008"; c.textAlign = "right"; c.fillText("扫码看更多", x0 - 36, top + foot / 2); c.textAlign = "left";
   return new Promise((done) => canvas.toBlob(done, "image/png"));
 }
 

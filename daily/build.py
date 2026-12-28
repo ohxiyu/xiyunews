@@ -176,8 +176,8 @@ def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str
     return f"""<!doctype html>
 <html lang="zh-CN" data-reader="daily-cards"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{SITE}{path}">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a">
-<meta property="og:site_name" content="{NAME_ZH}"><meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta property="og:image" content="{SITE}/assets/images/social-v5.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@ohxiyu">
+<meta name="theme-color" content="#f7931a">
+<meta property="og:site_name" content="{NAME_ZH}"><meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta property="og:image" content="{SITE}/assets/images/social-v6.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@ohxiyu">
 <link rel="alternate" type="application/rss+xml" title="{NAME_ZH}" href="/feed.xml"><link rel="alternate" type="text/markdown" href="{path}index.md"><link rel="describedby" type="text/plain" href="/llms.txt"><link rel="icon" type="image/svg+xml" href="/assets/daily/icon.svg"><link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 <style>{css}</style><script>{theme}</script>{data}</head>
 <body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a><nav><a href="https://www.xiyu.im/xiyu999.html">xiyu999</a><a href="/feed.xml">RSS</a><a href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu" title="在 X 上关注 @ohxiyu">{X}</a></nav></header>
