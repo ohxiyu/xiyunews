@@ -5,7 +5,7 @@ import {translate} from "./translate";
 
 // 只给站长看的原始新闻面板。和日报用同一份来源清单，不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
 const KEEP = 7 * 86400_000, ROUND = 3; // 每 10 分钟抓三分之一，半小时轮完一遍
-const BATCH = 30, AT_ONCE = 6, TRIES = 4; // Cloudflare 免费版每次运行只能对外请求 50 次，所以一批 30 条，翻译完再接下一批；一条最多试 4 次
+const BATCH = 20, AT_ONCE = 6, TRIES = 6; // Cloudflare 免费版每次运行只能对外请求 50 次，所以一批 20 条（重试的一条要问两次），翻译完再接下一批；一条最多试 6 次
 const FREE = 9000; // 每天免费 10000 Neurons，北京时间 8 点重置；用到 9000 就停，不产生费用
 const PATIENCE = 6 * 3600_000; // 等了 6 小时还没翻译，就先显示原文
 // 面板上显示的来源名
@@ -82,7 +82,7 @@ export class Desk extends DurableObject<Env> {
         if (neurons >= FREE) { down = SPENT; break; }
         const item = waiting.shift()!;
         try {
-          const zh = await translate(this.env.AI, item.title, item.excerpt, used => { neurons += used; });
+          const zh = await translate(this.env.AI, item.title, item.excerpt, used => { neurons += used; }, item.tries > 0);
           this.sql.exec("UPDATE items SET zh_title = ?, zh_text = ? WHERE url = ? AND excerpt = ?", zh.title, zh.text, item.url, item.excerpt);
           done++;
         } catch (caught) {
