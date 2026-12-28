@@ -17,10 +17,14 @@
   },
   "secrets": {"required": ["GITHUB_DISPATCH_TOKEN"]},
   // 旧站的数据还在这里。不要改名、删除或新建空的替代它。
-  "durable_objects": {"bindings": [{"name": "RECOVERY_GATE", "class_name": "RecoveryGate"}]},
+  "durable_objects": {"bindings": [{"name": "RECOVERY_GATE", "class_name": "RecoveryGate"}, {"name": "DESK", "class_name": "Desk"}]},
   "migrations": [{
     "tag": "xiyunews-recovery-transfer-20261003",
     "transferred_classes": [{"from": "RecoveryGate", "from_script": "bmtnews-daily-dispatcher", "to": "RecoveryGate"}]
+  }, {
+    // 原始新闻面板，密码是后台的密钥 DESK_PASSWORD
+    "tag": "desk-20261228",
+    "new_sqlite_classes": ["Desk"]
   }],
   "triggers": {"crons": ["*/10 * * * *"]},
   // www.xiyu.news 的路由在 Cloudflare 后台单独配置，这里不声明也不会被覆盖

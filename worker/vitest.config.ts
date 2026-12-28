@@ -4,5 +4,5 @@ import {defineConfig} from "vitest/config";
 export default defineConfig({plugins: [cloudflareTest({
   main: "./src/index.ts",
   wrangler: {configPath: "./wrangler.jsonc"},
-  miniflare: {compatibilityDate: "2026-07-29", durableObjects: {RECOVERY_GATE: {className: "RecoveryGate", useSQLite: true}}, bindings: {GITHUB_DISPATCH_TOKEN: "test-token"}},
+  miniflare: {compatibilityDate: "2026-07-29", durableObjects: {RECOVERY_GATE: {className: "RecoveryGate", useSQLite: true}, DESK: {className: "Desk", useSQLite: true}}, bindings: {GITHUB_DISPATCH_TOKEN: "test-token"}},
 })]});

@@ -1,0 +1,11 @@
+/* 原始新闻面板，只有站长能打开 */
+.find{display:flex;gap:8px;margin-bottom:12px}.find :is(input,select){height:36px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--foreground);font:inherit;font-size:14px}.find input{flex:1;min-width:0}.find select{max-width:45%}.find :focus-visible{outline:2px solid var(--link);outline-offset:-1px}
+.desk ol{list-style:none;margin:0;padding:0;border-radius:14px;background:var(--card);box-shadow:0 0 0 1px var(--border)}
+.desk li{display:grid;grid-template-columns:44px minmax(0,1fr) 140px;gap:12px;align-items:baseline;padding:10px 16px;border-top:1px solid var(--border)}.desk li:first-child{border-top:0}.desk li[hidden]{display:none}
+.desk li :is(time,span),.desk li p{font-size:13px;color:var(--muted-foreground)}.desk time{font-variant-numeric:tabular-nums}.desk li span{text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desk li a{font-size:15px;line-height:1.45;font-weight:500}.desk li a:hover{color:var(--link)}.desk li a:visited{color:var(--muted-foreground)}
+.desk li p{margin-top:2px;line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+/* 上次打开之后新到的 */
+.desk li.new{box-shadow:inset 3px 0 0 var(--btc)}
+.none{padding:28px 0;text-align:center;color:var(--muted-foreground)}.state{margin-top:12px;font-size:12px;line-height:1.6;color:var(--muted-foreground)}
+@media(max-width:620px){.desk li{grid-template-columns:40px minmax(0,1fr);gap:2px 8px;padding:10px 12px}.desk li span{grid-column:2;grid-row:1;text-align:left}.desk li time{grid-row:1}.desk li div{grid-column:1/-1}.desk>header nav a:nth-child(n+4){display:none}.find :is(input,select){font-size:16px}}
