@@ -132,11 +132,11 @@ describe("原始新闻面板", () => {
   it("半小时轮完全部来源，只留七天，同一条不重复，网页内容不能变成代码", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      asked.push(url);
-      if (url.includes("theblock.co")) return new Response(rss(item("ETF &amp; <b>flows</b>", "https://a.com/1?utm_source=rss&amp;id=2", "Mon, 28 Dec 2026 03:30:00 GMT", "&lt;p&gt;Net &lt;script&gt;alert(1)&lt;/script&gt;inflow&lt;/p&gt;") + item("Old", "https://a.com/old", "Mon, 14 Dec 2026 03:30:00 GMT") + item("Bad", "javascript:alert(1)", "Mon, 28 Dec 2026 03:30:00 GMT")));
-      if (url.includes("t.me/s/investigations")) return new Response('<div data-post="investigations/9"><div class="tgme_widget_message_text js">First line<br/>More "text"</div><time datetime="2026-12-27T20:00:00+00:00" class="time">');
-      if (url.includes("sec.gov")) return new Response("no", {status: 403});
+      const {host, pathname} = new URL(String(input));
+      asked.push(String(input));
+      if (host === "www.theblock.co") return new Response(rss(item("ETF &amp; <b>flows</b>", "https://a.com/1?utm_source=rss&amp;id=2", "Mon, 28 Dec 2026 03:30:00 GMT", "&lt;p&gt;Net &lt;script&gt;alert(1)&lt;/script &gt;inflow&lt;/p&gt;") + item("Old", "https://a.com/old", "Mon, 14 Dec 2026 03:30:00 GMT") + item("Bad", "javascript:alert(1)", "Mon, 28 Dec 2026 03:30:00 GMT")));
+      if (pathname === "/s/investigations") return new Response('<div data-post="investigations/9"><div class="tgme_widget_message_text js">First line<br/>More "text"</div><time datetime="2026-12-27T20:00:00+00:00" class="time">');
+      if (host === "www.sec.gov") return new Response("no", {status: 403});
       return new Response(rss(""));
     }));
     const stub = env.DESK.getByName("main");

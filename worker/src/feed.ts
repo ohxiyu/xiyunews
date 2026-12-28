@@ -8,7 +8,7 @@ const unescape = (text: string) => text.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+
 /** 去掉标签和转义，只留一行文字。摘要常常转义两层，所以去两遍。 */
 export const plain = (text: string) => {
   let out = text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
-  for (let i = 0; i < 2; i++) out = unescape(out.replace(/<(?:script|style)\b[\s\S]*?<\/(?:script|style)>/gi, " ").replace(/<\/?[a-z!][^>]*>/gi, " "));
+  for (let i = 0; i < 2; i++) out = unescape(out.replace(/<(?:script|style)\b[\s\S]*?<\/(?:script|style)\b[^>]*>/gi, " ").replace(/<\/?[a-z!][^>]*>/gi, " "));
   return out.replace(/\s+/g, " ").trim();
 };
 const tag = (block: string, ...names: string[]) => {
