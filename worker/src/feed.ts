@@ -26,6 +26,15 @@ const web = (value: string, base: string) => {
   } catch { return ""; }
 };
 
+const ENDING = /\s*(?:The post .{0,300}? (?:first )?appeared first on .*|This post .{0,300}? first appeared on .*|Read the full story on .*|Read more.{0,20}|\[…\]|\[\.\.\.\])$/i;
+/** 正文取来源给的摘要或开头，去掉套话，在句子结尾处截断。 */
+const brief = (text: string, limit = 480) => {
+  const whole = text.replace(ENDING, "").trim();
+  if (whole.length <= limit) return whole;
+  const cut = whole.slice(0, limit), end = Math.max(...[". ", "! ", "? ", "。"].map(mark => cut.lastIndexOf(mark)));
+  return end > limit / 3 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";
+};
+
 /** RSS 和 Atom */
 export function parseFeed(xml: string, base: string): Item[] {
   if (!/<(?:rss|feed|rdf:RDF)\b/i.test(xml)) throw new Error("不是 RSS");
@@ -35,7 +44,7 @@ export function parseFeed(xml: string, base: string): Item[] {
     return {
       url: web(plain(tag(block!, "link")) || unescape(href ?? "") || plain(tag(block!, "guid")), base),
       title: plain(tag(block!, "title")).slice(0, 300),
-      excerpt: plain(tag(block!, "description", "summary", "content:encoded", "content").slice(0, 6000)).slice(0, 240),
+      excerpt: brief(plain(tag(block!, "description", "summary", "content:encoded", "content").slice(0, 8000))),
       at: Date.parse(plain(tag(block!, "pubDate", "published", "updated", "dc:date"))),
     };
   }).filter(item => item.url && item.title && item.at).map(item => item.excerpt === item.title ? {...item, excerpt: ""} : item);
@@ -46,6 +55,6 @@ export function parseTelegram(html: string): Item[] {
   return html.split(/(?=data-post=")/).slice(1).map(block => {
     const text = plain((/tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/.exec(block)?.[1] ?? "").replace(/<br\s*\/?>/gi, " \u0001 "));
     const [title = "", ...rest] = text.split(/\u0001|(?<=[.!?。]) /).map(x => x.trim()).filter(Boolean);
-    return {url: "https://t.me/" + (/^data-post="([\w/]+)"/.exec(block)?.[1] ?? ""), title: title.slice(0, 300), excerpt: rest.join(" ").slice(0, 240), at: Date.parse(/datetime="([^"]+)"/.exec(block)?.[1] ?? "")};
+    return {url: "https://t.me/" + (/^data-post="([\w/]+)"/.exec(block)?.[1] ?? ""), title: title.slice(0, 300), excerpt: brief(rest.join(" ")), at: Date.parse(/datetime="([^"]+)"/.exec(block)?.[1] ?? "")};
   }).filter(item => item.title && item.at);
 }
