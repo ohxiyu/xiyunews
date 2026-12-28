@@ -82,7 +82,7 @@ EDITION = "## 加密\n\n### [{0}](https://a.com/x) ⭐️ 9.0/10\n\n{0}的正文
 
 
 class Selector:
-    answer = '{"repeats": [0, 2]}'
+    answer = ""
     asked = []
 
     async def merge_topic_duplicates(self, items, *, log=True):
@@ -93,6 +93,10 @@ class Selector:
             self.asked.append(user)
             return self.answer
         return SimpleNamespace(client=SimpleNamespace(complete=complete))
+
+
+def repeats(*pairs):
+    return json.dumps({"repeats": [{"candidate": a, "published": b, "same_event": "x"} for a, b in pairs]})
 
 
 def pick(tmp_path, answer, count):
@@ -106,16 +110,18 @@ def pick(tmp_path, answer, count):
 
 
 def test_stories_published_in_the_last_three_days_are_not_repeated(tmp_path):
-    kept, asked = pick(tmp_path, '{"repeats": [0, 2]}', 6)
+    kept, asked = pick(tmp_path, repeats((0, 1), (2, 0)), 6)
     assert kept == ["1", "3", "4", "5"]
     assert "新闻2026-12-25的正文" in asked[0] and "新闻2026-12-27" in asked[0]
     assert "新闻2026-12-24" not in asked[0] and "新闻2026-12-28" not in asked[0]
 
 
 def test_a_quiet_day_still_has_an_edition_and_a_bad_answer_changes_nothing(tmp_path):
-    assert pick(tmp_path, '{"repeats": [0, 1, 2, 3]}', 4)[0] == ["0", "1", "2"]
+    assert pick(tmp_path, repeats((0, 0), (1, 0), (2, 0), (3, 0)), 4)[0] == ["0", "1", "2"]
     assert pick(tmp_path, "sorry", 4)[0] == ["0", "1", "2", "3"]
-    assert pick(tmp_path, '{"repeats": [9, "x"]}', 2)[0] == ["0", "1"]
+    # 指不出是哪条已登新闻，或编号对不上，就保留
+    assert pick(tmp_path, repeats((9, 0), (0, 7), (1, None)), 4)[0] == ["0", "1", "2", "3"]
+    assert pick(tmp_path, '{"repeats": [0, 1]}', 4)[0] == ["0", "1", "2", "3"]
 
 
 def test_sources_are_english_and_known_to_give_article_text():

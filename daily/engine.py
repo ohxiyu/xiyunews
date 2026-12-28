@@ -73,12 +73,13 @@ def guard(enricher) -> None:
 LOOK_BACK = 3  # 天
 AT_LEAST = 3  # 重复的太多时，按分数补回到这个条数，避免当天没有日报
 STORY = re.compile(r"^### \[(.+?)\]\(.*?\)[^\n]*\n+([^\n]*)", re.M)
-REPEATS = """You are the duty editor of a daily crypto newsletter. Compare today's candidates with the stories already published in the last few days.
+REPEATS = """You are the duty editor of a daily crypto newsletter. For each of today's candidates, check whether the very same event is already in the numbered list of published stories.
 
-A candidate is a repeat when it covers an event already published and adds no material development. Another outlet's version, a recap, more detail on how it happened, reactions, or a slightly different estimate are all repeats.
-It is not a repeat when something new has happened since: funds recovered or frozen, an arrest or charge, a vote or ruling, a service halted or reopened, a new official figure that changes the picture, or a different event involving the same company.
+Go through the candidates one by one. A candidate is a repeat only when you can point to one published story about the same event, with the same main party, and the candidate adds only another outlet's wording, more detail, a recap, reactions, or a slightly different estimate.
 
-Respond with valid JSON only: {"repeats": [<candidate index>, ...]}"""
+It is not a repeat when no published story names the same party or project; when only the topic is similar (two different hacks, two different ETF stories); or when something new has happened since: funds frozen or recovered, an arrest, a vote or ruling, a service halted or reopened, a new official figure. When unsure, it is not a repeat.
+
+Respond with valid JSON only: {"repeats": [{"candidate": <index>, "published": <number>, "same_event": "<the shared party and event in a few words>"}, ...]}"""
 
 
 def published(summaries: Path, today: str) -> list[str]:
@@ -97,8 +98,8 @@ def skip_repeats(selection, summaries: Path, today: str) -> None:
             return items
         listing = selection.deduplication.format_topic_items(items)
         try:
-            answer = await self._get_analyzer().client.complete(system=REPEATS, user="# Already published\n\n" + "\n".join(old) + "\n\n# Today's candidates\n\n" + listing)
-            found = json.loads(re.search(r"\{.*\}", answer, re.S)[0])["repeats"]
+            answer = await self._get_analyzer().client.complete(system=REPEATS, user="# Published stories\n\n" + "\n".join(f"({n}) {line}" for n, line in enumerate(old)) + "\n\n# Today's candidates\n\n" + listing)
+            found = {r["candidate"]: old[r["published"]] for r in json.loads(re.search(r"\{.*\}", answer, re.S)[0])["repeats"] if r["published"] in range(len(old))}
             drop = [i for i in range(len(items)) if i in found]
         except Exception as exc:  # 比对失败时照常出刊，最多重复几条
             print(f"::warning::没能和前几天比对：{type(exc).__name__}", flush=True)
@@ -106,7 +107,7 @@ def skip_repeats(selection, summaries: Path, today: str) -> None:
         back = max(0, AT_LEAST - (len(items) - len(drop)))
         drop = drop[back:]  # 已按分数从高到低排好
         for i in drop:
-            print(f"前几天登过：{items[i].title}", flush=True)
+            print(f"前几天登过：{items[i].title} ← {found[i][:60]}", flush=True)
         return [item for i, item in enumerate(items) if i not in drop]
 
     selection.DigestSelector.merge_topic_duplicates = checked
