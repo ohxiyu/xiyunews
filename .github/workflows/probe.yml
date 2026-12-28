@@ -1,0 +1,19 @@
+name: Source probe
+on:
+  push:
+    branches: [agent/english-sources]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          git init -q /tmp/engine && cd /tmp/engine && git fetch -q --depth 1 https://github.com/Thysrael/Horizon adff6117df6539c257cfd2233d6a3477e657a52d && git checkout -q FETCH_HEAD
+          uv sync --frozen --extra dev -q
+          PYTHONPATH=. uv run --no-sync python "$GITHUB_WORKSPACE/probe/probe.py"
