@@ -154,10 +154,10 @@ async function allowed(request: Request, password: string): Promise<boolean> {
 
 export async function desk(request: Request, env: Env, now = Date.now()): Promise<Response> {
   const headers = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Content-Type": "text/html; charset=utf-8",
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
   if (!env.DESK_PASSWORD) return new Response("面板还没有设置密码。", {status: 503, headers});
   if (!await allowed(request, env.DESK_PASSWORD)) return new Response("需要密码。", {status: 401, headers: {...headers, "WWW-Authenticate": 'Basic realm="xiyu.news desk", charset="UTF-8"'}});
-  const today = clock(now).slice(0, 10), asked = new URL(request.url).searchParams.get("d") ?? "";
+  const today = clock(now).slice(0, 10), query = new URL(request.url).searchParams, asked = query.get("d") ?? "";
   const days = Array.from({length: 7}, (_, i) => clock(now - i * 86400_000).slice(0, 10)), day = days.includes(asked) ? asked : today;
   const {items: all, status, down} = await env.DESK.getByName("main").read(start(day), start(day) + 86400_000);
   // 还没翻译的先不显示；试了几次都不行或等太久的显示原文，免得漏掉消息
@@ -170,10 +170,14 @@ export async function desk(request: Request, env: Env, now = Date.now()): Promis
   };
   const bad = status.filter(s => s.error), last = Math.max(0, ...status.map(s => s.checked));
   const body = `<section class="day desk"><header><h2>${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日</h2><p>${week(day)}，${items.length} 条</p><nav aria-label="其他日期">${days.filter(d => d !== day).slice(0, 6).map(d => `<a href="/desk/?d=${d}">${short(d)}</a>`).join("")}</nav></header>
+<button type="button" class="fresh" hidden></button>
 <form class="find" role="search"><input type="search" placeholder="筛选，中英文都行" aria-label="筛选标题和正文"><select aria-label="来源"><option value="">全部来源</option>${[...count].sort((a, b) => b[1] - a[1]).map(([name, n]) => `<option value="${esc(name)}">${label(name)} ${n}</option>`).join("")}</select></form>
 <ol>${items.map(row).join("")}</ol>
 <p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p>
-<p class="state">${last ? `${clock(last).slice(11, 16)} 更新，每半小时抓一遍，机器翻译，以原文为准。有的来源只给一两句摘要，全文要点标题看。${waiting ? `还有 ${waiting} 条${down === SPENT ? "等着翻译，今天的免费额度用完了，早上 8 点继续" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}${status.length - bad.length} 个来源正常` : "还没有开始抓取"}${bad.length ? `，${bad.length} 个抓取失败：${bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、")}` : ""}</p></section>`;
+<p class="state"><span class="live"></span>${last ? `${clock(last).slice(11, 16)} 更新，每半小时抓一遍，机器翻译，以原文为准。有的来源只给一两句摘要，全文要点标题看。${waiting ? `还有 ${waiting} 条${down === SPENT ? "等着翻译，今天的免费额度用完了，早上 8 点继续" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}${status.length - bad.length} 个来源正常` : "还没有开始抓取"}${bad.length ? `，${bad.length} 个抓取失败：${bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、")}` : ""}</p></section>`;
+  // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
+  const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
+  if (query.get("have") === version) return new Response(null, {status: 204, headers});
   const page = await (await env.ASSETS.fetch(new URL("/desk", request.url).href)).text();
-  return new Response(page.replace("<!--desk-->", () => body), {headers});
+  return new Response(page.replace("<!--desk-->", () => body.replace("<section ", `<section data-v="${version}" `)), {headers});
 }
