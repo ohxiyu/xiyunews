@@ -6,7 +6,7 @@ const RULES = `你是加密货币新闻译者。把用户给的英文译成通�
 - 项目、公司、产品、代币和人名保留英文原文；国家、机构有通用中文名的用中文。
 - 已经写成中文的金额和数量（例如 1.62亿美元、100万）一字不改地照抄。其他数字、百分比、日期不能变。
 - 只输出译文`;
-const BOTH = "：第一行是标题，空一行，然后是正文。正文和标题意思重复也要照样译出。不要写“标题”“正文”这样的字样。";
+const BOTH = "：第一行是标题，空一行，然后是正文。正文保留原来的分段，每段都要译，不能概括；和标题意思重复也要照样译出。不要写“标题”“正文”这样的字样。";
 
 const CURRENCY: Record<string, string> = {"$": "美元", "US$": "美元", "HK$": "港元", "S$": "新加坡元", "A$": "澳元", "C$": "加元", "€": "欧元", "£": "英镑", "₩": "韩元"};
 const SCALE: Record<string, number> = {trillion: 1e12, t: 1e12, tn: 1e12, billion: 1e9, b: 1e9, bn: 1e9, million: 1e6, m: 1e6, mn: 1e6, thousand: 1e3, k: 1e3};
@@ -31,34 +31,45 @@ export type Chinese = {title: string; text: string};
 /** 只有名字和编号的标题（Rage Weekly 50/26）可以原样保留，有普通单词的必须译出中文 */
 const needs = (text: string) => (text.match(/(?<![\w./-])[a-z]{3,}(?![\w./-])/g) ?? []).length > 1;
 
-type Answer = {response?: string; choices?: {message?: {content?: string}}[]; usage?: {prompt_tokens?: number; completion_tokens?: number}};
+type Answer = {response?: string; choices?: {message?: {content?: string}; finish_reason?: string}[]; usage?: {prompt_tokens?: number; completion_tokens?: number}};
 
 /** 问一次，返回译文的每一行。spend 收到用掉的额度（Neurons），译文不合格也要算。 */
 async function ask(ai: Ai, rules: string, text: string, spend: (neurons: number) => void): Promise<string[]> {
   const answer = await ai.run(MODEL as never, {
     messages: [{role: "system", content: rules}, {role: "user", content: text}],
-    max_tokens: 1200, temperature: 0.2, chat_template_kwargs: {enable_thinking: false},
+    max_tokens: 5000, temperature: 0.2, chat_template_kwargs: {enable_thinking: false},
   } as never) as Answer;
   spend(((answer.usage?.prompt_tokens ?? 1000) * PRICE.in + (answer.usage?.completion_tokens ?? 600) * PRICE.out) / 1e6);
+  if (answer.choices?.[0]?.finish_reason === "length") throw new Error("译文太长被截断");
   return (answer.choices?.[0]?.message?.content ?? answer.response ?? "").replace(/^[\s\S]*<\/think>/, "").replace(/<\/?(?:标题|正文)>/g, "\n")
     .split("\n").map(line => line.replace(/^(?:标题|正文)[：:]\s*/, "").trim()).filter(Boolean);
 }
 
-/** 先标题正文一起译，省额度。模型有时会把两段并成一段，所以重试时 apart 分开译，要问两次。 */
-export async function translate(ai: Ai, title: string, text: string, spend: (neurons: number) => void, apart = false): Promise<Chinese> {
+/** 按段落切成每块不超过 1500 字符 */
+const parts = (text: string) => text.split("\n").reduce<string[]>((all, line) => {
+  const last = all.at(-1);
+  return last && last.length + line.length < 1500 ? [...all.slice(0, -1), last + "\n" + line] : [...all, line];
+}, []);
+/** 第几次试，要问模型几次 */
+export const calls = (text: string, attempt: number) => attempt && text ? 1 + parts(text).length : 1;
+
+/** 第一次标题正文一起译，省额度。没译好就把标题和正文各段分开译；第四次起漏了数字也收下，但在末尾注明。 */
+export async function translate(ai: Ai, title: string, text: string, spend: (neurons: number) => void, attempt = 0): Promise<Chinese> {
   const head = amounts(title), body = amounts(text);
   const out = {title: "", text: ""};
-  if (text && !apart) {
+  if (text && !attempt) {
     const [first = "", ...rest] = await ask(ai, RULES + BOTH, `<标题>${head.text}</标题>\n<正文>${body.text}</正文>`, spend);
-    out.title = first, out.text = rest.join("");
+    out.title = first, out.text = rest.join("\n");
   } else {
-    const [one, two] = await Promise.all([ask(ai, RULES + "，写成一行标题。", head.text, spend), text ? ask(ai, RULES + "。", body.text, spend) : []]);
-    out.title = one.join(" "), out.text = two.join("");
+    const [one, ...rest] = await Promise.all([ask(ai, RULES + "，写成一行标题。", head.text, spend), ...text ? parts(body.text).map(part => ask(ai, RULES + "，保留原来的分段。", part, spend)) : []]);
+    out.title = one!.join(" "), out.text = rest.flat().join("\n");
   }
   const flat = (out.title + out.text).replace(/[\s,]/g, "");
   if (!out.title || (text && !out.text)) throw new Error(`译文缺了${out.title ? "正文" : "标题"}`);
   for (const [from, to] of [[title, out.title], [text, out.text]]) if (needs(from!) && !/\p{Script=Han}/u.test(to!)) throw new Error("译文不是中文");
-  const lost = [...head.fixed, ...body.fixed].find(amount => !flat.includes(amount));
-  if (lost) throw new Error("译文漏了数字 " + lost);
+  if (text.length > 400 && out.text.length < text.length / 5) throw new Error("译文太短，可能漏译");
+  const lost = [...new Set([...head.fixed, ...body.fixed])].filter(amount => !flat.includes(amount));
+  if (lost.length && attempt < 3) throw new Error("译文漏了数字 " + lost[0]);
+  if (lost.length) out.text += `${out.text && "\n"}（译文可能漏了 ${lost.join("、")}，请核对原文）`;
   return out;
 }
