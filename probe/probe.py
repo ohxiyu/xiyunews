@@ -73,9 +73,7 @@ T="investigations unfolded WatcherGuru cointelegraph theblockcrypto coindesk bin
 async def main():
     now=datetime.now(timezone.utc); since=now-timedelta(hours=72)
     async with httpx.AsyncClient(timeout=30) as c:
-        import inspect
-        try: reg=ExtractorRegistry(c)
-        except TypeError: reg=ExtractorRegistry()
+        reg=ExtractorRegistry({})
         ex=reg.get('trafilatura')
         s=RSSScraper([],c)
         for line in C.splitlines():
