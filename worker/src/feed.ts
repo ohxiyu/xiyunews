@@ -5,12 +5,13 @@ const unescape = (text: string) => text.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+
   const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : 0;
   return code ? (code <= 0x10ffff ? String.fromCodePoint(code) : "") : NAMED[String(name).toLowerCase()] ?? all;
 });
-/** 去掉标签和转义，只留一行文字。摘要常常转义两层，所以去两遍。 */
-export const plain = (text: string) => {
+/** 去掉标签和转义，按原文分段。摘要常常转义两层，所以去两遍。 */
+const paragraphs = (text: string): string[] => {
   let out = text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
-  for (let i = 0; i < 2; i++) out = unescape(out.replace(/<(?:script|style)\b[\s\S]*?<\/(?:script|style)\b[^>]*>/gi, " ").replace(/<\/?[a-z!][^>]*>/gi, " "));
-  return out.replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 2; i++) out = unescape(out.replace(/<(?:script|style)\b[\s\S]*?<\/(?:script|style)\b[^>]*>/gi, " ").replace(/<br\s*\/?>|<\/(?:p|li|h\d|div|blockquote|tr|figcaption)\s*>/gi, "\u0001").replace(/<\/?[a-z!][^>]*>/gi, " "));
+  return out.split("\u0001").map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
 };
+export const plain = (text: string) => paragraphs(text).join(" ");
 const tag = (block: string, ...names: string[]) => {
   for (const name of names) {
     const found = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "i").exec(block)?.[1];
@@ -26,15 +27,18 @@ const web = (value: string, base: string) => {
   } catch { return ""; }
 };
 
-const ENDING = /\s*(?:The post .{0,300}? (?:first )?appeared first on .*|This post .{0,300}? first appeared on .*|Read the full story on .*|Read more.{0,20}|\[…\]|\[\.\.\.\])$/i;
-/** 正文取来源给的摘要或开头，去掉套话，在句子结尾处截断。 */
-const brief = (text: string, limit = 480) => {
-  const whole = text.replace(ENDING, "").trim();
+const ENDING = /\s*(?:The post .{0,300}? (?:first )?appeared first on .*|This post .{0,300}? first appeared on .*|Read the full story (?:on|at) .*|Read more.{0,20}|\[…\]|\[\.\.\.\])$/i;
+/** 来源给多少就取多少，去掉套话。太长的取到 4000 字符，在句子结尾处截断。 */
+const LONGEST = 4000;
+const story = (lines: string[]) => {
+  const whole = lines.map(line => line.replace(ENDING, "").trim()).filter(Boolean).join("\n");
   if (!/\p{L}/u.test(whole)) return ""; // 只有省略号之类
-  if (whole.length <= limit) return whole;
-  const cut = whole.slice(0, limit), end = Math.max(...[". ", "! ", "? ", "。"].map(mark => cut.lastIndexOf(mark)));
-  return end > limit / 3 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";
+  if (whole.length <= LONGEST) return whole;
+  const cut = whole.slice(0, LONGEST), end = Math.max(...[...cut.matchAll(/[.!?。]["”’)]?(?=\s)/g)].map(m => m.index + m[0].length), 0);
+  return (end > LONGEST / 2 ? cut.slice(0, end) : cut.slice(0, cut.lastIndexOf(" "))) + " …";
 };
+/** 有的来源同时给摘要和全文，取长的那份 */
+const fullest = (block: string) => ["description", "summary", "content:encoded", "content"].map(name => story(paragraphs(tag(block, name).slice(0, 40_000)))).reduce((a, b) => b.length > a.length ? b : a);
 
 /** RSS 和 Atom */
 export function parseFeed(xml: string, base: string): Item[] {
@@ -45,7 +49,7 @@ export function parseFeed(xml: string, base: string): Item[] {
     return {
       url: web(plain(tag(block!, "link")) || unescape(href ?? "") || plain(tag(block!, "guid")), base),
       title: plain(tag(block!, "title")).slice(0, 300),
-      excerpt: brief(plain(tag(block!, "description", "summary", "content:encoded", "content").slice(0, 8000))),
+      excerpt: fullest(block!),
       at: Date.parse(plain(tag(block!, "pubDate", "published", "updated", "dc:date"))),
     };
   }).filter(item => item.url && item.title && item.at).map(item => item.excerpt === item.title ? {...item, excerpt: ""} : item);
@@ -54,8 +58,8 @@ export function parseFeed(xml: string, base: string): Item[] {
 /** Telegram 频道的公开网页版 */
 export function parseTelegram(html: string): Item[] {
   return html.split(/(?=data-post=")/).slice(1).map(block => {
-    const text = plain((/tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/.exec(block)?.[1] ?? "").replace(/<br\s*\/?>/gi, " \u0001 "));
-    const [title = "", ...rest] = text.split(/\u0001|(?<=[.!?。]) /).map(x => x.trim()).filter(Boolean);
-    return {url: "https://t.me/" + (/^data-post="([\w/]+)"/.exec(block)?.[1] ?? ""), title: title.slice(0, 300), excerpt: brief(rest.join(" ")), at: Date.parse(/datetime="([^"]+)"/.exec(block)?.[1] ?? "")};
+    const [first = "", ...rest] = paragraphs(/tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/.exec(block)?.[1] ?? "");
+    const [title = "", ...tail] = first.split(/(?<=[^\s.]{3}[.!?。]) /); // “vs. ”不算一句结束
+    return {url: "https://t.me/" + (/^data-post="([\w/]+)"/.exec(block)?.[1] ?? ""), title: title.slice(0, 300), excerpt: story([tail.join(" "), ...rest]), at: Date.parse(/datetime="([^"]+)"/.exec(block)?.[1] ?? "")};
   }).filter(item => item.title && item.at);
 }

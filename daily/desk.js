@@ -1,4 +1,4 @@
-// 原始新闻面板：筛选、复制、标出上次之后新到的、隔一阵回来时自动刷新
+// 原始新闻面板：筛选、展开、复制、标出上次之后新到的、隔一阵回来时自动刷新
 const rows = [...document.querySelectorAll(".desk li")], [find, from] = document.querySelectorAll(".find>*"), none = document.querySelector(".none");
 const sift = () => {
   const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -12,6 +12,13 @@ sift();
 document.querySelector(".desk ol").addEventListener("click", async (e) => {
   const button = e.target.closest("button");
   if (!button) return;
+  if (button.className === "more") {
+    const open = button.getAttribute("aria-expanded") === "false";
+    button.setAttribute("aria-expanded", open);
+    button.textContent = open ? "收起" : "展开全文";
+    if (!open) button.closest("li").scrollIntoView({block: "nearest"});
+    return;
+  }
   const li = button.closest("li"), text = [li.querySelector("a"), li.querySelector("p")].filter(Boolean).map((x) => x.textContent).join("\n\n");
   let done = true;
   try { await navigator.clipboard.writeText(text); } catch { done = false; }
