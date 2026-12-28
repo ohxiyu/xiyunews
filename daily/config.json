@@ -20,7 +20,7 @@
     "default_profile": "crypto-news",
     "profile_settings": {
       "crypto-news": {
-        "threshold": 7.0,
+        "threshold": 6.0,
         "topic_dedup": true
       }
     }
@@ -36,13 +36,6 @@
       "enabled": true,
       "channels": [
         {
-          "channel": "BWEnews",
-          "enabled": true,
-          "fetch_limit": 20,
-          "category": "crypto",
-          "profile": "crypto-news"
-        },
-        {
           "channel": "binance_announcements",
           "enabled": true,
           "fetch_limit": 20,
@@ -54,20 +47,6 @@
           "enabled": true,
           "fetch_limit": 20,
           "category": "exchange",
-          "profile": "crypto-news"
-        },
-        {
-          "channel": "upbit_news",
-          "enabled": true,
-          "fetch_limit": 20,
-          "category": "exchange",
-          "profile": "crypto-news"
-        },
-        {
-          "channel": "wublockchainenglish",
-          "enabled": true,
-          "fetch_limit": 20,
-          "category": "crypto",
           "profile": "crypto-news"
         },
         {
@@ -88,32 +67,10 @@
     },
     "rss": [
       {
-        "name": "PANews",
-        "url": "https://www.panewslab.com/zh/rss/newsflash.xml",
-        "enabled": true,
-        "category": "crypto",
-        "profile": "crypto-news"
-      },
-      {
-        "name": "ChainCatcher",
-        "url": "https://www.chaincatcher.com/rss/clist",
-        "enabled": true,
-        "category": "crypto",
-        "profile": "crypto-news"
-      },
-      {
-        "name": "CoinDesk",
-        "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
-        "enabled": true,
-        "category": "crypto",
-        "profile": "crypto-news",
-        "content_extractor": "trafilatura"
-      },
-      {
         "name": "The Block",
         "url": "https://www.theblock.co/rss.xml",
         "enabled": true,
-        "category": "crypto",
+        "category": "media",
         "profile": "crypto-news",
         "content_extractor": "trafilatura"
       },
@@ -121,7 +78,7 @@
         "name": "Cointelegraph",
         "url": "https://cointelegraph.com/rss",
         "enabled": true,
-        "category": "crypto",
+        "category": "media",
         "profile": "crypto-news",
         "content_extractor": "trafilatura"
       },
@@ -129,57 +86,155 @@
         "name": "Decrypt",
         "url": "https://decrypt.co/feed",
         "enabled": true,
-        "category": "crypto",
+        "category": "media",
         "profile": "crypto-news",
         "content_extractor": "trafilatura"
       },
       {
-        "name": "The Defiant",
-        "url": "https://thedefiant.io/api/feed",
+        "name": "Unchained",
+        "url": "https://unchainedcrypto.com/feed/",
         "enabled": true,
-        "category": "crypto",
+        "category": "media",
         "profile": "crypto-news"
       },
       {
         "name": "DL News",
         "url": "https://www.dlnews.com/arc/outboundfeeds/rss/",
         "enabled": true,
-        "category": "crypto",
+        "category": "media",
         "profile": "crypto-news"
       },
       {
         "name": "Protos",
         "url": "https://protos.com/feed/",
         "enabled": true,
-        "category": "crypto",
+        "category": "media",
         "profile": "crypto-news"
+      },
+      {
+        "name": "The Defiant",
+        "url": "https://thedefiant.io/api/feed",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "CryptoSlate",
+        "url": "https://cryptoslate.com/feed/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "CryptoPotato",
+        "url": "https://cryptopotato.com/feed/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Crypto Briefing",
+        "url": "https://cryptobriefing.com/feed/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "crypto.news",
+        "url": "https://crypto.news/feed/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "Bitcoin.com News",
+        "url": "https://news.bitcoin.com/feed/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "Cryptonews",
+        "url": "https://cryptonews.com/news/feed/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Finance Magnates",
+        "url": "https://www.financemagnates.com/cryptocurrency/feed/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Ledger Insights",
+        "url": "https://www.ledgerinsights.com/feed/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
       },
       {
         "name": "Bitcoin Magazine",
         "url": "https://bitcoinmagazine.com/feed",
         "enabled": true,
-        "category": "crypto",
+        "category": "media",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "The Rage",
+        "url": "https://www.therage.co/rss/",
+        "enabled": true,
+        "category": "media",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Web3 is Going Great",
+        "url": "https://www.web3isgoinggreat.com/feed.xml",
+        "enabled": true,
+        "category": "security",
+        "profile": "crypto-news"
+      },
+      {
+        "name": "Chainalysis",
+        "url": "https://www.chainalysis.com/blog/feed/",
+        "enabled": true,
+        "category": "security",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "Bitcoin Core",
+        "url": "https://github.com/bitcoin/bitcoin/releases.atom",
+        "enabled": true,
+        "category": "official",
         "profile": "crypto-news"
       },
       {
         "name": "Bitcoin Optech",
         "url": "https://bitcoinops.org/feed.xml",
         "enabled": true,
-        "category": "bitcoin",
+        "category": "official",
         "profile": "crypto-news"
       },
       {
-        "name": "Bitcoin Core",
-        "url": "https://github.com/bitcoin/bitcoin/releases.atom",
+        "name": "Ethereum Foundation",
+        "url": "https://blog.ethereum.org/en/feed.xml",
         "enabled": true,
-        "category": "bitcoin",
-        "profile": "crypto-news"
+        "category": "official",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
       },
       {
-        "name": "慢雾",
-        "url": "https://slowmist.medium.com/feed",
+        "name": "Geth",
+        "url": "https://github.com/ethereum/go-ethereum/releases.atom",
         "enabled": true,
-        "category": "security",
+        "category": "official",
         "profile": "crypto-news"
       },
       {
@@ -190,15 +245,14 @@
         "profile": "crypto-news"
       },
       {
-        "name": "美国 SEC",
+        "name": "SEC",
         "url": "https://www.sec.gov/news/pressreleases.rss",
         "enabled": true,
         "category": "policy",
-        "profile": "crypto-news",
-        "content_extractor": "trafilatura"
+        "profile": "crypto-news"
       },
       {
-        "name": "美国 CFTC",
+        "name": "CFTC",
         "url": "https://www.cftc.gov/RSS/RSSGP/rssgp.xml",
         "enabled": true,
         "category": "policy",
@@ -206,7 +260,7 @@
         "content_extractor": "trafilatura"
       },
       {
-        "name": "CFTC 执法",
+        "name": "CFTC Enforcement",
         "url": "https://www.cftc.gov/RSS/RSSENF/rssenf.xml",
         "enabled": true,
         "category": "policy",
@@ -214,8 +268,24 @@
         "content_extractor": "trafilatura"
       },
       {
-        "name": "美联储",
-        "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+        "name": "US DOJ",
+        "url": "https://www.justice.gov/news/rss?type=press_release&m=1",
+        "enabled": true,
+        "category": "policy",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "OCC",
+        "url": "https://www.occ.gov/rss/occ_news.xml",
+        "enabled": true,
+        "category": "policy",
+        "profile": "crypto-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "Federal Reserve",
+        "url": "https://www.federalreserve.gov/feeds/press_monetary.xml",
         "enabled": true,
         "category": "policy",
         "profile": "crypto-news",

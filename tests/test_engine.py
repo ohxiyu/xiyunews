@@ -1,5 +1,7 @@
 """数字核对：写错单位的稿子不能发出去。"""
 import asyncio
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -74,3 +76,57 @@ def test_search_results_support_background_only_and_urls_never_count(block, allo
     else:
         with pytest.raises(ValueError):
             run("约 630 亿美元")
+
+
+EDITION = "## 加密\n\n### [{0}](https://a.com/x) ⭐️ 9.0/10\n\n{0}的正文\n\nrss · A\n"
+
+
+class Selector:
+    answer = ""
+    asked = []
+
+    async def merge_topic_duplicates(self, items, *, log=True):
+        return items
+
+    def _get_analyzer(self):
+        async def complete(*, system, user):
+            self.asked.append(user)
+            return self.answer
+        return SimpleNamespace(client=SimpleNamespace(complete=complete))
+
+
+def repeats(*pairs):
+    return json.dumps({"repeats": [{"candidate": a, "published": b, "same_event": "x"} for a, b in pairs]})
+
+
+def pick(tmp_path, answer, count):
+    for day in ("2026-12-24", "2026-12-25", "2026-12-27", "2026-12-28"):
+        (tmp_path / f"horizon-{day}-zh.md").write_text(EDITION.format("新闻" + day), "utf-8")
+    kind = type("Fresh", (Selector,), {"answer": answer, "asked": []})
+    module = SimpleNamespace(DigestSelector=kind, deduplication=SimpleNamespace(format_topic_items=lambda items: "\n".join(i.title for i in items)))
+    engine.skip_repeats(module, tmp_path, "2026-12-28")
+    items = [SimpleNamespace(title=str(i)) for i in range(count)]
+    return [i.title for i in asyncio.run(kind().merge_topic_duplicates(items))], kind.asked
+
+
+def test_stories_published_in_the_last_three_days_are_not_repeated(tmp_path):
+    kept, asked = pick(tmp_path, repeats((0, 1), (2, 0)), 6)
+    assert kept == ["1", "3", "4", "5"]
+    assert "新闻2026-12-25的正文" in asked[0] and "新闻2026-12-27" in asked[0]
+    assert "新闻2026-12-24" not in asked[0] and "新闻2026-12-28" not in asked[0]
+
+
+def test_a_quiet_day_still_has_an_edition_and_a_bad_answer_changes_nothing(tmp_path):
+    assert pick(tmp_path, repeats((0, 0), (1, 0), (2, 0), (3, 0)), 4)[0] == ["0", "1", "2"]
+    assert pick(tmp_path, "sorry", 4)[0] == ["0", "1", "2", "3"]
+    # 指不出是哪条已登新闻，或编号对不上，就保留
+    assert pick(tmp_path, repeats((9, 0), (0, 7), (1, None)), 4)[0] == ["0", "1", "2", "3"]
+    assert pick(tmp_path, '{"repeats": [0, 1]}', 4)[0] == ["0", "1", "2", "3"]
+
+
+def test_sources_are_english_and_known_to_give_article_text():
+    config = json.loads((Path(engine.__file__).parent / "config.json").read_text("utf-8"))["sources"]
+    names = [s["name"] for s in config["rss"]] + [c["channel"] for c in config["telegram"]["channels"]]
+    text = json.dumps(config).lower()
+    assert len(names) == len(set(names)) and all(n.isascii() for n in names)
+    assert not any(x in text for x in ("panews", "chaincatcher", "bwenews", "wublock", "slowmist", "/zh", "upbit"))
