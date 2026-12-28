@@ -30,6 +30,7 @@ const ENDING = /\s*(?:The post .{0,300}? (?:first )?appeared first on .*|This po
 /** 正文取来源给的摘要或开头，去掉套话，在句子结尾处截断。 */
 const brief = (text: string, limit = 480) => {
   const whole = text.replace(ENDING, "").trim();
+  if (!/\p{L}/u.test(whole)) return ""; // 只有省略号之类
   if (whole.length <= limit) return whole;
   const cut = whole.slice(0, limit), end = Math.max(...[". ", "! ", "? ", "。"].map(mark => cut.lastIndexOf(mark)));
   return end > limit / 3 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";

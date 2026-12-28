@@ -5,7 +5,7 @@ import {translate} from "./translate";
 
 // 只给站长看的原始新闻面板。和日报用同一份来源清单，不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
 const KEEP = 7 * 86400_000, ROUND = 3; // 每 10 分钟抓三分之一，半小时轮完一遍
-const BATCH = 120, AT_ONCE = 6, TRIES = 4; // 每轮最多翻译 120 条，同时 6 条，一条最多试 4 次
+const BATCH = 30, AT_ONCE = 6, TRIES = 4; // Cloudflare 免费版每次运行只能对外请求 50 次，所以一批 30 条，翻译完再接下一批；一条最多试 4 次
 const FREE = 9000; // 每天免费 10000 Neurons，北京时间 8 点重置；用到 9000 就停，不产生费用
 const PATIENCE = 6 * 3600_000; // 等了 6 小时还没翻译，就先显示原文
 // 面板上显示的来源名
@@ -37,7 +37,7 @@ export class Desk extends DurableObject<Env> {
     }
   }
 
-  async collect(now: number): Promise<{added: number; failed: string[]; translated: number}> {
+  async collect(now: number): Promise<{added: number; failed: string[]}> {
     const turn = Math.floor(now / 600_000) % ROUND, failed: string[] = [];
     let added = 0;
     await Promise.all(SOURCES.filter((_, i) => i % ROUND === turn).map(async source => {
@@ -56,14 +56,27 @@ export class Desk extends DurableObject<Env> {
       this.sql.exec("INSERT INTO sources VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET error = excluded.error, checked = excluded.checked", source.name, error, now);
     }));
     this.sql.exec("DELETE FROM items WHERE at < ?", now - KEEP);
-    return {added, failed, translated: await this.translate(now)};
+    if (this.untranslated(1).length) await this.ctx.storage.setAlarm(Date.now() + 2000);
+    return {added, failed};
   }
 
-  /** 从最新的开始翻译。额度用完或接口报错就停下，等下一轮。 */
-  private async translate(now: number): Promise<number> {
+  /** 翻译一批，还有剩的就接着来 */
+  async alarm(): Promise<void> {
+    const {done, down} = await this.translate(Date.now()), left = this.untranslated(1).length;
+    console.log(JSON.stringify({event: "desk-translate", done, down}));
+    if (left && !down) await this.ctx.storage.setAlarm(Date.now() + 2000);
+  }
+
+  /** 没翻译的，没试过的排前面，再从新到旧 */
+  private untranslated(limit: number): Row[] {
+    return this.sql.exec<Row>("SELECT * FROM items WHERE zh_title = '' AND tries < ? ORDER BY tries, at DESC LIMIT ?", TRIES, limit).toArray();
+  }
+
+  /** 额度用完或接口报错就停下，等下次抓取后再试 */
+  private async translate(now: number): Promise<{done: number; down: string}> {
     const kv = this.ctx.storage.kv, today = new Date(now).toISOString().slice(0, 10), before = kv.get<Spent>("spent");
     let neurons = before?.day === today ? before.neurons : 0, done = 0, error = "", down = "";
-    const waiting = this.sql.exec<Row>("SELECT * FROM items WHERE zh_title = '' AND tries < ? ORDER BY at DESC LIMIT ?", TRIES, BATCH).toArray(), bad: string[] = [], refused: string[] = [];
+    const waiting = this.untranslated(BATCH), bad: string[] = [], refused: string[] = [];
     await Promise.all(Array.from({length: AT_ONCE}, async () => {
       while (waiting.length && !down) {
         if (neurons >= FREE) { down = SPENT; break; }
@@ -82,7 +95,7 @@ export class Desk extends DurableObject<Env> {
     for (const url of [...bad, ...done ? refused : []]) this.sql.exec("UPDATE items SET tries = tries + 1 WHERE url = ?", url);
     kv.put("spent", {day: today, neurons});
     kv.put("translate", {error, down});
-    return done;
+    return {done, down};
   }
 
   /** 给 /health 用，只有数量，没有内容 */
