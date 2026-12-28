@@ -1,6 +1,6 @@
-import {env, runInDurableObject} from "cloudflare:test";
+import {env, runDurableObjectAlarm, runInDurableObject} from "cloudflare:test";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {desk} from "../src/desk";
+import {desk, type Desk} from "../src/desk";
 import worker from "../src/index";
 import {daily} from "../src/schedule";
 import {amounts} from "../src/translate";
@@ -132,6 +132,12 @@ describe("原始新闻面板", () => {
     });
     return stub;
   };
+  const round = async (stub: DurableObjectStub<Desk>, at: number) => {
+    await stub.collect(at);
+    let batches = 0;
+    while (await runDurableObjectAlarm(stub)) batches++;
+    return batches;
+  };
   const page = async (at: number) => (await desk(get("/desk/", login("长 password")), {...secret(), DESK: env.DESK} as Env, at)).text();
 
   it("没有密码、密码不对或还没设置时，一条都看不到", async () => {
@@ -157,7 +163,7 @@ describe("原始新闻面板", () => {
       return new Response(rss(""));
     }));
     const stub = await use(ai());
-    for (let i = 0; i < 6; i++) await stub.collect(now + i * 600_000);
+    for (let i = 0; i < 6; i++) await round(stub, now + i * 600_000);
     expect(new Set(asked).size).toBeGreaterThan(25);
     expect(asked.length).toBe(new Set(asked).size * 2);
     vi.unstubAllGlobals();
@@ -179,13 +185,15 @@ describe("原始新闻面板", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("Fund raises $162M", "https://b.com/1", "Mon, 28 Dec 2026 03:30:00 GMT", "Led by A") : ""))));
     const run = ai(title => `${title.replace("1.62亿", "162亿")} 基金融资\n\n由 A 领投`), stub = await use(run);
     for (let i = 0; i < 3; i++) await stub.collect(time += 600_000);
+    for (let i = 0; i < 3; i++) await runDurableObjectAlarm(stub);
     expect(run.mock.calls[0]![1].messages[1]!.content).toContain("Fund raises 1.62亿美元");
     let html = await page(time);
     expect(html).not.toContain("b.com/1");
     expect(html).toContain("还有 1 条正在翻译");
     expect(await stub.stats()).toMatchObject({items: 1, waiting: 1, error: "译文漏了数字 1.62亿美元"});
-    for (let i = 0; i < 3; i++) await stub.collect(time += 600_000);
+    for (let i = 0; i < 3; i++) await round(stub, time += 600_000);
     expect(run).toHaveBeenCalledTimes(4);
+    expect(await stub.stats()).toMatchObject({waiting: 0, untranslated: 1});
     html = await page(time);
     expect(html).toContain("Fund raises $162M</a><p>Led by A</p>");
     expect(html).toContain("未能翻译");
@@ -195,18 +203,30 @@ describe("原始新闻面板", () => {
     let time = now;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("One", "https://c.com/1", "Mon, 28 Dec 2026 03:30:00 GMT") : ""))));
     let stub = await use(vi.fn(async () => { throw new Error("3040: capacity"); }));
-    for (let i = 0; i < 9; i++) await stub.collect(time += 600_000);
+    for (let i = 0; i < 9; i++) await round(stub, time += 600_000);
     expect(await stub.stats()).toMatchObject({waiting: 1, untranslated: 0, down: "3040: capacity"});
     expect(await page(time)).toContain("接口暂时出错");
     const run = ai();
     stub = await use(run, false);
-    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2026-12-28", neurons: 9000}); });
-    await stub.collect(time += 600_000);
+    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: new Date().toISOString().slice(0, 10), neurons: 9000}); });
+    await round(stub, time += 600_000);
     expect(run).not.toHaveBeenCalled();
     expect(await page(time)).toContain("免费额度用完了，早上 8 点继续");
-    await stub.collect(time + 86400_000);
+    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2000-01-01", neurons: 9000}); });
+    await round(stub, time + 1800_000);
     expect(run).toHaveBeenCalledTimes(1);
     expect(await stub.stats()).toMatchObject({waiting: 0, down: "", neurons: 9});
+  });
+
+  it("条数多时分批接着翻译，每批不超过一次运行的请求上限；只有名字的标题可以保留原文", async () => {
+    const many = Array.from({length: 70}, (_, i) => item(i ? `News number ${i} arrives today` : "Rage Weekly 50/26", `https://d.com/${i}`, "Mon, 28 Dec 2026 03:30:00 GMT", i ? "" : "...")).join("");
+    let time = now;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? many : ""))));
+    const run = ai(title => title.startsWith("Rage") ? title : `译：${title}`), stub = await use(run), batches = [];
+    for (let i = 0; i < 3; i++) batches.push(await round(stub, time += 600_000));
+    expect(batches.sort()).toEqual([0, 0, 3]);
+    expect(run).toHaveBeenCalledTimes(70);
+    expect(await stub.stats()).toMatchObject({items: 70, waiting: 0, untranslated: 0, error: "", down: ""});
   });
 
   it("大额数字由程序换算成中文", () => {

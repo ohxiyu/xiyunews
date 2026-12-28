@@ -27,6 +27,9 @@ export function amounts(text: string): {text: string; fixed: string[]} {
 
 export type Chinese = {title: string; text: string};
 
+/** 只有名字和编号的标题（Rage Weekly 50/26）可以原样保留，有普通单词的必须译出中文 */
+const needs = (text: string) => (text.match(/(?<![\w./-])[a-z]{3,}(?![\w./-])/g) ?? []).length > 1;
+
 type Answer = {response?: string; choices?: {message?: {content?: string}}[]; usage?: {prompt_tokens?: number; completion_tokens?: number}};
 
 /** spend 收到这次用掉的额度（Neurons），译文不合格也要算 */
@@ -40,7 +43,8 @@ export async function translate(ai: Ai, title: string, text: string, spend: (neu
   const lines = (answer.choices?.[0]?.message?.content ?? answer.response ?? "").replace(/^[\s\S]*<\/think>/, "").replace(/<\/?(?:标题|正文)>/g, "\n")
     .split("\n").map(line => line.replace(/^(?:标题|正文)[：:]\s*/, "").trim()).filter(Boolean);
   const out = {title: lines[0] ?? "", text: text ? lines.slice(1).join("") : ""}, flat = (out.title + out.text).replace(/[\s,]/g, "");
-  if (!/\p{Script=Han}/u.test(out.title) || (text && !/\p{Script=Han}/u.test(out.text))) throw new Error("译文不完整");
+  if (!out.title || (text && !out.text)) throw new Error(`译文缺了${out.title ? "正文" : "标题"}`);
+  for (const [from, to] of [[title, out.title], [text, out.text]]) if (needs(from!) && !/\p{Script=Han}/u.test(to!)) throw new Error("译文不是中文");
   const lost = [...head.fixed, ...body.fixed].find(amount => !flat.includes(amount));
   if (lost) throw new Error("译文漏了数字 " + lost);
   return out;
