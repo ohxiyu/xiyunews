@@ -6,8 +6,9 @@ interface Env {
   RECOVERY_GATE: DurableObjectNamespace<import("./src/index").RecoveryGate>;
   DESK: DurableObjectNamespace<import("./src/index").Desk>;
   DESK_PASSWORD?: string;
+  AI: Ai;
 }
 declare namespace Cloudflare {
   interface GlobalProps { mainModule: typeof import("./src/index"); durableNamespaces: "RecoveryGate" | "Desk" }
-  interface Env { ASSETS: Fetcher; GITHUB_DISPATCH_TOKEN: string; RECOVERY_GATE: DurableObjectNamespace<import("./src/index").RecoveryGate>; DESK: DurableObjectNamespace<import("./src/index").Desk>; DESK_PASSWORD?: string }
+  interface Env { ASSETS: Fetcher; GITHUB_DISPATCH_TOKEN: string; RECOVERY_GATE: DurableObjectNamespace<import("./src/index").RecoveryGate>; DESK: DurableObjectNamespace<import("./src/index").Desk>; DESK_PASSWORD?: string; AI: Ai }
 }
