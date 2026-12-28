@@ -1,5 +1,6 @@
 import {env, runInDurableObject} from "cloudflare:test";
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {desk} from "../src/desk";
 import worker from "../src/index";
 import {daily} from "../src/schedule";
 import {site, wantsMarkdown} from "../src/site";
@@ -106,5 +107,59 @@ describe("定时", () => {
     const bad = await worker.fetch!(get("/ready") as never, with_({}));
     expect(bad.status).toBe(503);
     expect(await bad.json()).toEqual({status: "not_ready"});
+  });
+});
+
+describe("原始新闻面板", () => {
+  const now = Date.parse("2026-12-28T04:00:00Z"); // 北京时间 12:00
+  const secret = (map = {"/desk": "<main><!--desk--></main>"}) => ({...with_(map), DESK_PASSWORD: "长 password"}) as Env;
+  const login = (password: string) => ({headers: {Authorization: "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode("me:" + password)))}});
+  const rss = (items: string) => `<?xml version="1.0"?><rss version="2.0"><channel>${items}</channel></rss>`;
+  const item = (title: string, link: string, date: string, text = "") => `<item><title><![CDATA[${title}]]></title><link>${link}</link><pubDate>${date}</pubDate><description>${text}</description></item>`;
+
+  it("没有密码、密码不对或还没设置时，一条都看不到", async () => {
+    const e = secret();
+    for (const init of [undefined, login("错"), {headers: {Authorization: "Basic %%%"}}, {headers: {Authorization: "Bearer x"}}]) {
+      const response = await worker.fetch!(get("/desk/", init) as never, e);
+      expect(response.status).toBe(401);
+      expect(response.headers.get("WWW-Authenticate")).toContain("Basic");
+      expect(await response.text()).toBe("需要密码。");
+    }
+    expect((await worker.fetch!(get("/desk.html") as never, e)).status).toBe(401);
+    expect((await worker.fetch!(get("/desk/", login("")) as never, with_({}))).status).toBe(503);
+  });
+
+  it("半小时轮完全部来源，只留七天，同一条不重复，网页内容不能变成代码", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const {host, pathname} = new URL(String(input));
+      asked.push(String(input));
+      if (host === "www.theblock.co") return new Response(rss(item("ETF &amp; <b>flows</b>", "https://a.com/1?utm_source=rss&amp;id=2", "Mon, 28 Dec 2026 03:30:00 GMT", "&lt;p&gt;Net &lt;script&gt;alert(1)&lt;/script &gt;inflow&lt;/p&gt;") + item("Old", "https://a.com/old", "Mon, 14 Dec 2026 03:30:00 GMT") + item("Bad", "javascript:alert(1)", "Mon, 28 Dec 2026 03:30:00 GMT")));
+      if (pathname === "/s/investigations") return new Response('<div data-post="investigations/9"><div class="tgme_widget_message_text js">First line<br/>More "text"</div><time datetime="2026-12-27T20:00:00+00:00" class="time">');
+      if (host === "www.sec.gov") return new Response("no", {status: 403});
+      return new Response(rss(""));
+    }));
+    const stub = env.DESK.getByName("main");
+    for (let i = 0; i < 6; i++) await stub.collect(now + i * 600_000);
+    expect(new Set(asked).size).toBeGreaterThan(25);
+    expect(asked.length).toBe(new Set(asked).size * 2);
+    vi.unstubAllGlobals();
+    const response = await desk(get("/desk/", login("长 password")), {...secret(), DESK: env.DESK} as Env, now + 3000_000);
+    const html = await response.text();
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
+    expect(html.match(/<li /g)).toHaveLength(2);
+    expect(html).toContain('href="https://a.com/1?id=2"');
+    expect(html).toContain("ETF &#38; flows</a><p>Net inflow</p>");
+    expect(html).toContain("First line</a><p>More &#34;text&#34;</p>");
+    expect(html).toContain("<time>04:00</time>");
+    expect(html).toContain("SEC（HTTP 403）");
+    expect(html).not.toMatch(/javascript:|<script|a\.com\/old/);
+  });
+
+  it("日期只接受最近七天", async () => {
+    for (const [d, title] of [["2026-12-27", "12 月 27 日"], ["2020-01-01", "12 月 28 日"], ["<x>", "12 月 28 日"]]) {
+      expect(await (await desk(get("/desk/?d=" + encodeURIComponent(d!), login("长 password")), {...secret(), DESK: env.DESK} as Env, now)).text()).toContain(`<h2>${title}</h2>`);
+    }
   });
 });

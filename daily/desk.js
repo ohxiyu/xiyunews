@@ -1,0 +1,18 @@
+// 原始新闻面板：筛选、标出上次之后新到的、隔一阵回来时自动刷新
+const rows = [...document.querySelectorAll(".desk li")], [find, from] = document.querySelectorAll(".find>*"), none = document.querySelector(".none");
+const sift = () => {
+  const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const li of rows) li.hidden = !!(from.value && li.dataset.s !== from.value) || !words.every((w) => li.textContent.toLowerCase().includes(w));
+  none.hidden = rows.some((li) => !li.hidden);
+};
+find.form.addEventListener("submit", (e) => e.preventDefault());
+find.addEventListener("input", sift);
+from.addEventListener("change", sift);
+sift();
+try {
+  const seen = Number(localStorage.getItem("desk-seen"));
+  for (const li of rows) li.classList.toggle("new", seen > 0 && li.dataset.n > seen);
+  localStorage.setItem("desk-seen", Math.max(seen, ...rows.map((li) => Number(li.dataset.n))));
+} catch { /* 不能存就不标 */ }
+const opened = Date.now();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - opened > 600000 && !find.value && !from.value) location.reload(); });

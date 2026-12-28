@@ -15,10 +15,14 @@
 
 8:00、20:00 和 21:30 由 Cloudflare 准点触发（`worker/`），出刊失败时每小时补一次，到 12:00 为止。
 
+## 原始新闻面板
+
+[xiyu.news/desk/](https://xiyu.news/desk/) 只给站长看，要密码，用户名随便填。Cloudflare 每半小时把 `daily/config.json` 里的来源轮一遍，列出英文标题、摘要、时间和原文链接，不经过 AI。只保留七天，内容存在 Cloudflare，不进这个公开仓库。代码在 `worker/src/desk.ts` 和 `feed.ts`。
+
 ## 目录
 
 - `daily/`：内容和网页。改来源、筛选标准或版面，看 [daily/README.md](daily/README.md)
-- `worker/`：Cloudflare 程序，负责显示网站、旧地址跳转和准点触发
+- `worker/`：Cloudflare 程序，负责显示网站、旧地址跳转、准点触发和原始新闻面板
 - `x/`：两条自动推文
 - `scripts/`：发布后核对和每日核对
 - `brand/`：标志母版
@@ -43,6 +47,7 @@
 | `SILICONFLOW_API_KEY` | GitHub Secrets | 写稿 |
 | `X_CONSUMER_KEY`、`X_CONSUMER_SECRET`、`X_ACCESS_TOKEN`、`X_ACCESS_SECRET` | GitHub Secrets | 发推 |
 | `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` | GitHub Secrets | 发布 |
+| `DESK_PASSWORD` | Cloudflare Worker `xiyunews` | 原始新闻面板的密码。没设置时面板打不开 |
 | `GITHUB_DISPATCH_TOKEN` | Cloudflare Worker `xiyunews` | 准点触发。会到期，只需这个仓库的 Actions 读写和 Contents 只读权限 |
 
 ## 不要删的分支和数据
