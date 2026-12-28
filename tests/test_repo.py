@@ -33,3 +33,12 @@ def test_old_site_data_is_never_dropped():
     config = (ROOT / "worker/wrangler.jsonc").read_text("utf-8")
     assert '"RecoveryGate"' in config and "xiyunews-recovery-transfer-20261003" in config and "deleted_classes" not in config
     assert "--keep-vars" in FLOWS["deploy.yml"]
+
+
+def test_posting_steps_can_push_their_receipts():
+    # gh 每次推送时才读取 GH_TOKEN，少了它回执存不进去，推文就不会发
+    flow = FLOWS["x-distribution.yml"]
+    assert "GH_TOKEN: ${{ github.token }}" in flow.split("env: &keys\n")[1].split("run:")[0]
+    for command in ("x.card publish", "x.news"):
+        step = next(part for part in flow.split("      - name: ") if f"python -m {command}" in part)
+        assert "env: *keys" in step
