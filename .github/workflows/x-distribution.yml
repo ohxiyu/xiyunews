@@ -49,6 +49,7 @@ jobs:
       - name: Verify the account without posting
         if: inputs.verify_only && !inputs.capture_only
         env: &keys
+          GH_TOKEN: ${{ github.token }}  # 存回执时推送要用
           X_CONSUMER_KEY: ${{ secrets.X_CONSUMER_KEY }}
           X_CONSUMER_SECRET: ${{ secrets.X_CONSUMER_SECRET }}
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
