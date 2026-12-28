@@ -121,7 +121,7 @@ describe("原始新闻面板", () => {
   // 假的翻译：给每段加上“译：”，其余照抄
   type Reply = (title: string, text: string) => string;
   const ai = (reply: Reply = (title, text) => `译：${title}\n\n${text && "译：" + text}`) => vi.fn(async (_model: string, {messages}: {messages: {content: string}[]}) => {
-    const [, title = "", text = ""] = /<标题>([^]*?)<\/标题>(?:\n<正文>([^]*)<\/正文>)?/.exec(messages[1]!.content)!;
+    const asked = messages[1]!.content, [, title = "", text = ""] = /<标题>([^]*?)<\/标题>\n<正文>([^]*)<\/正文>/.exec(asked) ?? ["", asked];
     return {choices: [{message: {content: reply(title, text)}}], usage: {prompt_tokens: 400, completion_tokens: 200}};
   });
   const use = async (run: ReturnType<typeof vi.fn>, fresh = true) => {
@@ -192,7 +192,7 @@ describe("原始新闻面板", () => {
     expect(html).toContain("还有 1 条正在翻译");
     expect(await stub.stats()).toMatchObject({items: 1, waiting: 1, error: "译文漏了数字 1.62亿美元"});
     for (let i = 0; i < 3; i++) await round(stub, time += 600_000);
-    expect(run).toHaveBeenCalledTimes(4);
+    expect(run).toHaveBeenCalledTimes(1 + 5 * 2);
     expect(await stub.stats()).toMatchObject({waiting: 0, untranslated: 1});
     html = await page(time);
     expect(html).toContain("Fund raises $162M</a><p>Led by A</p>");
@@ -224,9 +224,17 @@ describe("原始新闻面板", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? many : ""))));
     const run = ai(title => title.startsWith("Rage") ? title : `译：${title}`), stub = await use(run), batches = [];
     for (let i = 0; i < 3; i++) batches.push(await round(stub, time += 600_000));
-    expect(batches.sort()).toEqual([0, 0, 3]);
+    expect(batches.sort()).toEqual([0, 0, 4]);
     expect(run).toHaveBeenCalledTimes(70);
     expect(await stub.stats()).toMatchObject({items: 70, waiting: 0, untranslated: 0, error: "", down: ""});
+  });
+
+  it("标题和正文被并成一段时，重试改成分开译", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("Bank opens today", "https://e.com/1", "Mon, 28 Dec 2026 03:30:00 GMT", "The bank opens today") : ""))));
+    const run = ai((title, text) => `译：${title}${text}`), stub = await use(run);
+    for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(await page(now + 1200_000)).toContain("译：Bank opens today</a><p>译：The bank opens today</p>");
   });
 
   it("大额数字由程序换算成中文", () => {
