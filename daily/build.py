@@ -169,13 +169,7 @@ def when(d: dict) -> tuple:
     return t.month, t.day, "周" + "一二三四五六日"[t.weekday()]
 
 
-def menu(days: list, now: str = "", at: str = "/") -> str:
-    """菜单里的日期，所有页面都一样。now 是正在看的那一天。"""
-    links = "".join(f'<a href="{at}#{d["date"]}"{" aria-current=true" if d["date"] == now else ""}>{when(d)[0]}.{when(d)[1]}<span>{when(d)[2]}</span></a>' for d in days)
-    return f'<nav class="days" aria-label="日期">{links}</nav>'
-
-
-def shell(title: str, desc: str, path: str, nav: str, main: str, kind: str = "", data: str = "", styles: tuple = ()) -> str:
+def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str = "", styles: tuple = ()) -> str:
     """所有页面共用的外壳。"""
     css = "".join((ROOT / f).read_text("utf-8") for f in ("ui/ui.css", "page.css", *styles))
     theme, script, logo = ((ROOT / f).read_text("utf-8").strip() for f in ("theme.js", "page.js", "logo.svg"))
@@ -183,16 +177,16 @@ def shell(title: str, desc: str, path: str, nav: str, main: str, kind: str = "",
 <html lang="zh-CN" data-reader="daily-cards"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{SITE}{path}">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a">
-<meta property="og:site_name" content="{NAME_ZH}"><meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta property="og:image" content="{SITE}/assets/images/social-v4.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@ohxiyu">
+<meta property="og:site_name" content="{NAME_ZH}"><meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta property="og:image" content="{SITE}/assets/images/social-v5.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@ohxiyu">
 <link rel="alternate" type="application/rss+xml" title="{NAME_ZH}" href="/feed.xml"><link rel="alternate" type="text/markdown" href="{path}index.md"><link rel="describedby" type="text/plain" href="/llms.txt"><link rel="icon" type="image/svg+xml" href="/assets/daily/icon.svg"><link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 <style>{css}</style><script>{theme}</script>{data}</head>
-<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a>{nav}<a class="x" href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu">{X}<span>关注</span></a></header>
+<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a><nav><a href="https://www.xiyu.im/xiyu999.html">xiyu999</a><a href="/feed.xml">RSS</a><a href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu" title="在 X 上关注 @ohxiyu">{X}</a></nav></header>
 <main>{main}</main>
 <footer>{FOOT}</footer>
 <script>{script}</script></body></html>"""
 
 
-def story_page(d: dict, s: dict, nav: str) -> str:
+def story_page(d: dict, s: dict) -> str:
     """单条新闻的长期网址，内容和首页卡片相同。"""
     _, m, day = map(int, d["date"].split("-"))
     others = "".join(f'<li><a href="{o["path"]}">{e(o["title"])}</a></li>' for o in d["stories"] if o is not s)
@@ -200,14 +194,14 @@ def story_page(d: dict, s: dict, nav: str) -> str:
     read = f'<a class="read" href="{e(s["url"])}" rel="noopener" target="_blank">阅读原文</a>' if s["url"] else ""
     main = f'<article class="story" data-date="{d["date"]}">{meta(s, d["date"], "")}<h1>{e(s["title"])}</h1><section>{s["text"]}</section>{notes(s)}<div class="next">{read}<a href="https://x.com/ohxiyu" rel="noopener" target="_blank">{X}关注 @ohxiyu</a></div></article>{more}'
     desc = " ".join(BeautifulSoup(s["text"], "html.parser").get_text(" ").split())[:120]
-    return shell(f'{e(s["title"])} | {NAME_ZH}', desc, s["path"], nav, main, ' class="one"', machine.story_ld(d, s))
+    return shell(f'{e(s["title"])} | {NAME_ZH}', desc, s["path"], main, ' class="one"', machine.story_ld(d, s))
 
 
-def text_page(name: str, text: str, nav: str) -> str:
+def text_page(name: str, text: str) -> str:
     """版权、联系和开发者说明，内容在 pages/ 里。"""
     title = text.partition("\n")[0].lstrip("# ")
     body = markdown.markdown(text, extensions=["tables", "fenced_code"])
-    return shell(f"{title} | {NAME_ZH}", title, f"/{name}/", nav, f'<article class="story page">{body}</article>', ' class="one"', styles=("text.css",))
+    return shell(f"{title} | {NAME_ZH}", title, f"/{name}/", f'<article class="story page">{body}</article>', ' class="one"', styles=("text.css",))
 
 
 def build(src: Path, out: Path) -> int:
@@ -221,33 +215,35 @@ def build(src: Path, out: Path) -> int:
         return (f'<article class="card{wide}" data-size="sm" data-date="{date}" id="{date}-{i}"><header>{meta(s, date, today)}'
                 f'<h3>{e(s["title"])}</h3></header><section>{s["text"]}</section>{notes(s)}</article>')
 
-    def day(d):
+    def day(d, home="/"):
+        """一期：日期标题、去另外两天的链接和全部新闻。"""
         m, dd, week = when(d)
         n = len(d["stories"])
         # 让头条加宽，正好把每行填满：三栏时头条占 2 或 3 格，不够再让第 2 条占 2 格；两栏时同理
         lead = {2: " w2", 1: " w3", 0: " w3"}[n % 3] + " t2"
         body = "".join(card(s, i, d["date"], f"{m}.{dd} ", lead if i == 1 else (" w2" if i == 2 and n % 3 == 0 else "") + (" t2" if i == n and n % 2 == 0 else ""))
                        for i, s in enumerate(d["stories"], 1))
-        return f'<section class="day" id="{d["date"]}"><h2>{m} 月 {dd} 日<span>{week}，{n} 条</span></h2><div class="grid">{body}</div></section>'
+        others = "".join(f'<a href="{home}#{o["date"]}">{when(o)[0]}.{when(o)[1]}<span> {when(o)[2]}</span></a>' for o in [o for o in days if o is not d][:KEEP - 1])
+        return f'<section class="day" id="{d["date"]}"><header><h2>{m} 月 {dd} 日</h2><p>{week}，{n} 条</p><nav aria-label="其他日期">{others}</nav></header><div class="grid">{body}</div></section>'
 
     desc = "；".join(s["title"] for s in days[0]["stories"][:3])
-    page = shell(NAME_ZH, desc, "/", menu(days, days[0]["date"], ""), "".join(map(day, days)), ' class="home"', machine.list_ld(days[0], "/"))
+    page = shell(NAME_ZH, desc, "/", "".join(day(d, "") for d in days), "", machine.list_ld(days[0], "/"))
 
     def day_page(n, d):
         """某一天的全部新闻。首页只放三天，更早的从这里看。"""
         m, dd, _ = when(d)
         near = [(every[n + 1], "前一期") if n + 1 < len(every) else None, (every[n - 1], "后一期") if n else None]
         links = "".join(f'<a href="/news/{x["date"]}/">{name}：{when(x)[0]} 月 {when(x)[1]} 日</a>' for x, name in filter(None, near))
-        return shell(f"{d['date'][:4]} 年 {m} 月 {dd} 日加密货币新闻 | {NAME_ZH}", "；".join(s["title"] for s in d["stories"][:3]), f"/news/{d['date']}/", menu(days, d["date"]),
+        return shell(f"{d['date'][:4]} 年 {m} 月 {dd} 日加密货币新闻 | {NAME_ZH}", "；".join(s["title"] for s in d["stories"][:3]), f"/news/{d['date']}/",
                      day(d) + f'<div class="next">{links}</div>', "", machine.list_ld(d, f"/news/{d['date']}/"))
     items = "".join(f'<item><title>{e(s["title"])}</title><link>{SITE}{s["path"]}</link><guid>{SITE}{s["path"]}</guid><category>{e(s["section"])}</category><pubDate>{format_datetime(datetime.fromisoformat(d["date"]).replace(tzinfo=timezone.utc))}</pubDate><description>{e(s["text"])}</description></item>' for d in days for s in d["stories"])
     feed = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{NAME_ZH}</title><link>{SITE}/</link><description>每天早上更新的加密货币新闻</description><language>zh-CN</language>{items}</channel></rss>'
     (out / "assets/daily").mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(page, "utf-8")
     shutil.copytree(ROOT / "static", out, dirs_exist_ok=True)
-    rendered = {f"/{name}/": text_page(name, text, menu(days)) for name, text in texts.items()}
+    rendered = {f"/{name}/": text_page(name, text) for name, text in texts.items()}
     for n, d in enumerate(every):
-        rendered |= {f"/news/{d['date']}/": day_page(n, d)} | {s["path"]: story_page(d, s, menu(days, d["date"])) for s in d["stories"]}
+        rendered |= {f"/news/{d['date']}/": day_page(n, d)} | {s["path"]: story_page(d, s) for s in d["stories"]}
     for path, markup in rendered.items():
         (out / path.strip("/")).mkdir(parents=True, exist_ok=True)
         (out / path.strip("/") / "index.html").write_text(markup, "utf-8")
@@ -257,7 +253,7 @@ def build(src: Path, out: Path) -> int:
     (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
                                      + "".join(f"<url><loc>{SITE}{p}</loc>" + (f"<lastmod>{d}</lastmod>" if d else "") + "</url>" for p, d in pages) + "</urlset>", "utf-8")
     lost = '<article class="story"><h1>这个页面不存在</h1><section><p>链接可能写错了，也可能已经下线。</p></section><div class="next"><a class="read" href="/">看最新新闻</a></div></article>'
-    (out / "404.html").write_text(shell(f"页面不存在 | {NAME_ZH}", "这个页面不存在", "/404.html", menu(days), lost, ' class="one"').replace("<title>", '<meta name="robots" content="noindex"><title>', 1), "utf-8")
+    (out / "404.html").write_text(shell(f"页面不存在 | {NAME_ZH}", "这个页面不存在", "/404.html", lost, ' class="one"').replace("<title>", '<meta name="robots" content="noindex"><title>', 1), "utf-8")
     (out / "legal").mkdir(exist_ok=True)
     for file, name in (("LICENSE", "software-license"), ("CONTENT-LICENSE.md", "content-rights"), ("THIRD_PARTY_NOTICES.md", "third-party-notices")):
         shutil.copy(ROOT.parent / file, out / f"legal/{name}.txt")
