@@ -216,12 +216,12 @@ export class Desk extends DurableObject<Env> {
   private trouble(): Trouble { return this.ctx.storage.kv.get<Trouble>("translate") ?? {error: "", down: ""}; }
 
   /** 归类和排版很费计算，免费版的网页请求只有 10 毫秒，所以放在这里做，做好了存着 */
-  async page(asked: string | null, have: string | null, now: number): Promise<Response> {
-    const day = lastDays(now).find(d => d === asked), key = `${Math.floor(now / 600_000)} ${day ?? "now"}`;
+  async page(asked: string | null, have: string | null, now: number, guest = false): Promise<Response> {
+    const day = lastDays(now).find(d => d === asked), key = `${Math.floor(now / 600_000)} ${day ?? "now"}${guest ? " guest" : ""}`;
     for (const old of this.pages.keys()) if (old.split(" ")[0] !== key.split(" ")[0]) this.pages.delete(old);
     let page = this.pages.get(key);
     if (!page) {
-      page = render(this.env, (from, to) => this.read(from, to), day, now);
+      page = render(this.env, (from, to) => this.read(from, to), day, now, guest);
       this.pages.set(key, page);
       page.catch(() => this.pages.delete(key));
     }
@@ -239,6 +239,11 @@ export class Desk extends DurableObject<Env> {
   }
 }
 
+/** 取开头几句 */
+const summary = (text: string, limit: number) => {
+  const flat = text.replaceAll("\n", " "), cut = flat.slice(0, limit), end = Math.max(...["。", "！", "？", ". "].map(mark => cut.lastIndexOf(mark)));
+  return flat.length <= limit ? text : end > limit / 3 ? cut.slice(0, end + 1) : cut + "…";
+};
 /** 成段的文章段间空一行，一条条的清单不空 */
 const spaced = (text: string) => text.length / text.split("\n").length > 40 ? text.replaceAll("\n", "\n\n") : text;
 /** 标题里的金额、数量和百分比标出来，扫一眼就能看到 */
@@ -263,7 +268,17 @@ async function allowed(request: Request, password: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
-const HEADERS = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Content-Type": "text/html; charset=utf-8",
+/** 分享链接：/desk/s/ 后面那串字符对上了就能看，只有标题和摘要。换掉 DESK_SHARE，旧链接就失效。 */
+export async function share(given: string, request: Request, env: Env, now = Date.now()): Promise<Response> {
+  const key = env.DESK_SHARE?.trim() ?? "", digest = (value: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  const [a, b] = await Promise.all([digest(given), digest(key)]);
+  // 太短的容易被猜中，当作没设置
+  if (!/^[\w-]{16,}$/.test(key) || !crypto.subtle.timingSafeEqual(a, b)) return new Response("这个链接已经失效。", {status: 404, headers: HEADERS});
+  const query = new URL(request.url).searchParams;
+  return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now, true);
+}
+
+const HEADERS = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "Content-Type": "text/html; charset=utf-8",
   "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
 
 /** 只核对密码，页面由 Desk 排好直接转出去 */
@@ -274,7 +289,7 @@ export async function desk(request: Request, env: Env, now = Date.now()): Promis
   return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now);
 }
 
-async function render(env: Env, read: (from: number, to: number) => {items: Row[]; status: Status[]; down: string; full: boolean}, day: string | undefined, now: number): Promise<Page> {
+async function render(env: Env, read: (from: number, to: number) => {items: Row[]; status: Status[]; down: string; full: boolean}, day: string | undefined, now: number, guest: boolean): Promise<Page> {
   const days = lastDays(now);
   // 平时看近 24 小时，免得零点一过就空了；也可以翻某一天
   const from = day ? start(day) : Math.floor(now / 600_000) * 600_000 - 86400_000;
@@ -285,17 +300,20 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   for (const item of items) count.set(item.source, (count.get(item.source) ?? 0) + 1);
   // 同一件事并成一行：时间按最早报道的算，标题和正文用写得最详细的那家
   const events = group(items).map(members => members.map(i => items[i]!)).sort((a, b) => b[0]!.at - a[0]!.at);
-  const title = (item: Row) => figures(esc(item.zh_title || item.title)), text = (item: Row) => item.zh_title ? item.zh_text : item.excerpt;
+  const title = (item: Row) => figures(esc(item.zh_title || item.title)), whole = (item: Row) => item.zh_title ? item.zh_text : item.excerpt;
+  // 别人只看摘要，全文请他去原站看
+  const text = (item: Row) => guest ? summary(whole(item), item.zh_title ? 140 : 300) : whole(item);
   const link = (item: Row, inside: string) => `<a href="${esc(item.url)}" rel="noopener noreferrer" target="_blank">${inside}</a>`;
   // 说明正文是不是全的
   const extent = (item: Row) => {
+    if (guest) return text(item).length < whole(item).length ? "摘要，全文请看原文" : "";
     const soon = item.tries < 0 && now - item.at < RECENT;
     if (soon) return more ? "全文正在翻译" : "今天的额度先留给新消息，全文稍后补";
     if (item.zh_title && item.excerpt.length > BRIEF) return text(item).length < item.excerpt.length / 5 ? "只译了开头" : "";
     return item.page === 2 && item.excerpt.length < 500 ? "来源只给了摘要" : "";
   };
   const row = (event: Row[]) => {
-    const [main, ...others] = [...event].sort((a, b) => text(b).length - text(a).length) as [Row, ...Row[]], sources = [...new Set([main, ...others].map(item => item.source))];
+    const [main, ...others] = [...event].sort((a, b) => whole(b).length - whole(a).length) as [Row, ...Row[]], sources = [...new Set([main, ...others].map(item => item.source))];
     const full = [main, ...others].map(item => `<article><h3>${title(item)}</h3>${text(item) ? `<p>${esc(spaced(text(item)))}</p>` : ""}<footer>${link(item, label(item.source) + " 原文")}<time>${clock(item.at).slice(11, 16)}</time><em>${item.zh_title ? extent(item) : item.tries < TRIES ? "等着翻译" : "未能翻译"}</em><button type="button" class="copy">复制</button></footer></article>`).join("");
     return `<li data-s="${esc(sources.join("|"))}" data-n="${Math.min(...event.map(item => item.seen))}" data-at="${event[0]!.at}" data-hot="${sources.length}" data-en="${esc(event.map(item => item.zh_title ? item.title : "").join(" "))}"><time>${clock(event[0]!.at).slice(11, 16)}</time><i>${sources.length > 1 ? sources.length : ""}</i><div class="line" role="button" tabindex="0" aria-expanded="false"><strong${sources.length > 1 ? ` data-hot="${sources.length}"` : ""}>${title(main)}</strong> <span>${esc(text(main).slice(0, 160).replaceAll("\n", " "))}</span></div><cite>${link(main, label(main.source) + (sources.length > 1 ? ` 等 ${sources.length} 家` : ""))}</cite><button type="button" class="copy">复制</button><div class="full">${full}</div></li>`;
   };
@@ -309,11 +327,11 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   const names = [...count].sort((a, b) => b[1] - a[1]), failures = bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、");
   // 屏幕够宽时三栏：左边分类，中间列表，右边全文；窄屏依次往下排
   const body = `<section class="desk"><div class="side"><h1>原始新闻</h1><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${names.map(([name, n]) => `<option value="${esc(name)}" data-count="${n}">${label(name)}</option>`).join("")}</select></form>
-<div class="watch" role="toolbar" aria-label="分类"></div><h3>日期</h3><nav aria-label="日期"><a href="/desk/"${day ? "" : ' aria-current="page"'}>近 24 小时</a>${days.map(d => `<a href="/desk/?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)} <i>${week(d)}</i></a>`).join("")}</nav><h3>来源</h3><div class="from" role="toolbar" aria-label="来源"></div></div>
+<div class="watch" role="toolbar" aria-label="分类"></div><h3>日期</h3><nav aria-label="日期"><a href="?"${day ? "" : ' aria-current="page"'}>近 24 小时</a>${days.map(d => `<a href="?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)} <i>${week(d)}</i></a>`).join("")}</nav><h3>来源</h3><div class="from" role="toolbar" aria-label="来源"></div></div>
 <div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button></header>
 <ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
 <aside class="reader" aria-label="全文"></aside>
-<div class="state"><p><span class="live"></span>${checked ? `${clock(checked).slice(11, 16)} 抓取。${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p><details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details><details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</details></div></section>`;
+<div class="state"><p><span class="live"></span>${guest ? `${clock(checked).slice(11, 16)} 抓取。机器翻译，以原文为准。` : checked ? `${clock(checked).slice(11, 16)} 抓取。${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>`}<details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</details></div></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();
