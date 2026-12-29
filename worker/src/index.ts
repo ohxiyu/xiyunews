@@ -1,4 +1,4 @@
-import {desk, share} from "./desk";
+import {desk, open} from "./desk";
 import {ready} from "./github";
 import {daily} from "./schedule";
 import {site} from "./site";
@@ -20,9 +20,12 @@ export default {
       }
     }
     if (path === "/desk") return Response.redirect(new URL("/desk/", request.url).href, 308);
-    if (path === "/desk/" || path === "/desk.html") return desk(request, env);
-    const shared = /^\/desk\/s\/([\w-]+)(\/news\.json|\/?)$/.exec(path);
-    if (shared) return share(shared[1]!, request, env, Date.now(), shared[2] === "/news.json");
+    if (path === "/desk/" || path === "/desk.html") return open(request, env);
+    if (path === "/desk/news.json") return open(request, env, true);
+    if (path === "/desk/full/" || path === "/desk/full") return desk(request, env);
+    // 2026-12-30 之前发出去的分享链接
+    const shared = /^\/desk\/s\/[\w-]+(\/news\.json)?\/?$/.exec(path);
+    if (shared) return Response.redirect(new URL("/desk/" + (shared[1] ? "news.json" : ""), request.url).href, 308);
     return site(request, env);
   },
   async scheduled(controller, env, context): Promise<void> {
