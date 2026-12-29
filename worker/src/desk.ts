@@ -11,12 +11,14 @@ const KEEP = 7 * 86400_000, ROUND = 3; // 每 10 分钟抓三分之一，半小�
 // 免费版的上限：每次运行对外请求 50 次；每天翻译 10000 Neurons、读 500 万行、写 10 万行，北京时间 8 点重置
 const ASKS = 40, AT_ONCE = 6, TRIES = 6; // 一批最多问模型 40 次，做完再接下一批；一条最多试 6 次
 const PAGES = 10; // 一批最多取 10 个原网页，连同 robots.txt 和跳转也不到 50 次
-const FREE = 9000, FULL = 8000; // 用到 8000 就不再译全文，剩下的留给新消息的标题和开头；用到 9000 全停
+const FREE = 9700; // 用到这里就停，不碰 10000；停了以后新消息先显示英文原文，不会断
+const HOURLY = 120; // 给新消息的标题和开头留的：每小时约 25 条，每条约 5。剩下的才拿去译全文
+const fullLimit = (now: number) => FREE - (1 - now % 86400_000 / 86400_000) * 24 * HOURLY;
 const BRIEF = 600; // 先译标题和开头这么多，全文排在后面
 const AGAIN = -3; // 等着译全文：旧译文先留着，tries 从 -3 数起，最多试 3 次
 const RECENT = 36 * 3600_000; // 只给一天半以内的补全文
 const REST = 2 * 3600_000, SHUT = 86400_000; // 来源嫌太频繁就歇 2 小时；网站不让取全文就过一天再问
-const PATIENCE = 6 * 3600_000; // 等了 6 小时还没翻译，就先显示原文
+const PATIENCE = 20 * 60_000; // 翻译停了的时候，等过 20 分钟就先显示原文
 const AGENT = {"User-Agent": "xiyu.news/1.0 (+https://xiyu.news/contact/)"};
 // 面板上显示的来源名
 const LABEL: Record<string, string> = {SEC: "美国 SEC", CFTC: "美国 CFTC", "CFTC Enforcement": "CFTC 执法", "US DOJ": "美国司法部", OCC: "美国货币监理署", "Federal Reserve": "美联储", "Ethereum Foundation": "以太坊基金会",
@@ -109,7 +111,7 @@ export class Desk extends DurableObject<Env> {
   /** 接下来该做什么：新消息先译标题和开头，再去取原网页，最后译全文 */
   private next(now: number): "fresh" | "pages" | "longer" | undefined {
     if (this.fresh(1).length) return "fresh";
-    if (this.neurons(now) >= FULL) return undefined;
+    if (this.neurons(now) >= fullLimit(now)) return undefined;
     if (this.unread(now, 1).length) return "pages";
     if (this.sql.exec("SELECT 1 FROM items WHERE at > ? AND tries < 0 LIMIT 1", now - RECENT).toArray().length) return "longer";
     return undefined;
@@ -164,7 +166,7 @@ export class Desk extends DurableObject<Env> {
 
   /** 额度用完或接口报错就停下，等下次抓取后再试 */
   private async translate(now: number, waiting: Row[], fresh: boolean): Promise<{done: number; down: string}> {
-    const kv = this.ctx.storage.kv, limit = fresh ? FREE : FULL, bad: string[] = [], refused: string[] = [];
+    const kv = this.ctx.storage.kv, limit = fresh ? FREE : fullLimit(now), bad: string[] = [], refused: string[] = [];
     let neurons = this.neurons(now), done = 0, asked = 0, error = "", down = "";
     await Promise.all(Array.from({length: AT_ONCE}, async () => {
       while (waiting.length && !down) {
@@ -230,7 +232,7 @@ export class Desk extends DurableObject<Env> {
   private read(from: number, to: number): {items: Row[]; status: Status[]; down: string; full: boolean} {
     return {
       down: this.trouble().down,
-      full: this.neurons(this.now()) < FULL,
+      full: this.neurons(this.now()) < fullLimit(this.now()),
       items: this.sql.exec<Row>("SELECT * FROM items WHERE at >= ? AND at < ? ORDER BY at DESC", from, to).toArray(),
       status: this.sql.exec<Status>("SELECT * FROM sources ORDER BY name").toArray().filter(known),
     };
@@ -277,8 +279,8 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   // 平时看近 24 小时，免得零点一过就空了；也可以翻某一天
   const from = day ? start(day) : Math.floor(now / 600_000) * 600_000 - 86400_000;
   const {items: all, status, down, full: more} = read(from, from + (day ? 86400_000 : 2 * 86400_000));
-  // 还没翻译的先不显示；试了几次都不行或等太久的显示原文，免得漏掉消息
-  const items = all.filter(item => item.zh_title || item.tries >= TRIES || now - item.seen > PATIENCE), waiting = all.length - items.length;
+  // 还没翻译的先不显示；试了几次都不行、额度用完或翻译停太久的显示原文，免得漏掉消息
+  const items = all.filter(item => item.zh_title || item.tries >= TRIES || down === SPENT || now - item.seen > PATIENCE), waiting = all.filter(item => !item.zh_title && item.tries < TRIES).length;
   const label = (source: string) => esc(LABEL[source] ?? source), count = new Map<string, number>();
   for (const item of items) count.set(item.source, (count.get(item.source) ?? 0) + 1);
   // 同一件事并成一行：时间按最早报道的算，标题和正文用写得最详细的那家
@@ -288,14 +290,14 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   // 说明正文是不是全的
   const extent = (item: Row) => {
     const soon = item.tries < 0 && now - item.at < RECENT;
-    if (soon) return more ? "全文正在翻译" : "今天的全文额度用完了，先看开头";
+    if (soon) return more ? "全文正在翻译" : "今天的额度先留给新消息，全文稍后补";
     if (item.zh_title && item.excerpt.length > BRIEF) return text(item).length < item.excerpt.length / 5 ? "只译了开头" : "";
     return item.page === 2 && item.excerpt.length < 500 ? "来源只给了摘要" : "";
   };
   const row = (event: Row[]) => {
     const [main, ...others] = [...event].sort((a, b) => text(b).length - text(a).length) as [Row, ...Row[]], sources = [...new Set([main, ...others].map(item => item.source))];
-    const full = [main, ...others].map(item => `<article><h3>${title(item)}</h3>${text(item) ? `<p>${esc(spaced(text(item)))}</p>` : ""}<footer>${link(item, label(item.source) + " 原文")}<time>${clock(item.at).slice(11, 16)}</time><em>${item.zh_title ? extent(item) : "未能翻译"}</em><button type="button" class="copy">复制</button></footer></article>`).join("");
-    return `<li data-s="${esc(sources.join("|"))}" data-n="${Math.min(...event.map(item => item.seen))}" data-at="${event[0]!.at}" data-hot="${sources.length}" data-en="${esc(event.map(item => item.zh_title ? item.title : "").join(" "))}"><time>${clock(event[0]!.at).slice(11, 16)}</time><i>${sources.length > 1 ? sources.length : ""}</i><div class="line" role="button" tabindex="0" aria-expanded="false"><strong>${title(main)}</strong> <span>${esc(text(main).slice(0, 160).replaceAll("\n", " "))}</span></div><cite>${link(main, label(main.source) + (sources.length > 1 ? ` 等 ${sources.length} 家` : ""))}</cite><button type="button" class="copy">复制</button><div class="full">${full}</div></li>`;
+    const full = [main, ...others].map(item => `<article><h3>${title(item)}</h3>${text(item) ? `<p>${esc(spaced(text(item)))}</p>` : ""}<footer>${link(item, label(item.source) + " 原文")}<time>${clock(item.at).slice(11, 16)}</time><em>${item.zh_title ? extent(item) : item.tries < TRIES ? "等着翻译" : "未能翻译"}</em><button type="button" class="copy">复制</button></footer></article>`).join("");
+    return `<li data-s="${esc(sources.join("|"))}" data-n="${Math.min(...event.map(item => item.seen))}" data-at="${event[0]!.at}" data-hot="${sources.length}" data-en="${esc(event.map(item => item.zh_title ? item.title : "").join(" "))}"><time>${clock(event[0]!.at).slice(11, 16)}</time><i>${sources.length > 1 ? sources.length : ""}</i><div class="line" role="button" tabindex="0" aria-expanded="false"><strong${sources.length > 1 ? ` data-hot="${sources.length}"` : ""}>${title(main)}</strong> <span>${esc(text(main).slice(0, 160).replaceAll("\n", " "))}</span></div><cite>${link(main, label(main.source) + (sources.length > 1 ? ` 等 ${sources.length} 家` : ""))}</cite><button type="button" class="copy">复制</button><div class="full">${full}</div></li>`;
   };
   let last = "";
   const list = events.map(event => {
@@ -311,7 +313,7 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
 <div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button></header>
 <ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
 <aside class="reader" aria-label="全文"></aside>
-<div class="state"><p><span class="live"></span>${checked ? `${clock(checked).slice(11, 16)} 抓取。${waiting ? `还有 ${waiting} 条${down === SPENT ? "等着翻译，今天的免费额度用完了，早上 8 点继续" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p><details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details><details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</details></div></section>`;
+<div class="state"><p><span class="live"></span>${checked ? `${clock(checked).slice(11, 16)} 抓取。${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p><details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details><details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</details></div></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();
