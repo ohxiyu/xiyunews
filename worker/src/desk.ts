@@ -1,6 +1,7 @@
 import {DurableObject} from "cloudflare:workers";
 import config from "../../daily/config.json";
 import {parseFeed, parseTelegram, type Item} from "./feed";
+import {group} from "./group";
 import {calls, translate} from "./translate";
 
 // 只给站长看的原始新闻面板。和日报用同一份来源清单，不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
@@ -132,7 +133,8 @@ export class Desk extends DurableObject<Env> {
 
 /** 成段的文章段间空一行，一条条的清单不空 */
 const spaced = (text: string) => text.length / text.split("\n").length > 40 ? text.replaceAll("\n", "\n\n") : text;
-const LONG = 200; // 超过这么多字先收起
+/** 标题里的金额、数量和百分比标出来，扫一眼就能看到 */
+const figures = (html: string) => html.replace(/(?:[$€£]\s?\d[\d,.]*|\d[\d,.]*\s?(?:万亿|亿|万|美元|%|(?:BTC|ETH|SOL|XRP)\b|枚))(?:\s?(?:万亿|亿|万))?(?:\s?(?:美元|欧元|英镑|港元|韩元|枚))?/g, "<b>$&</b>");
 const esc = (text: string) => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const clock = (at: number) => new Date(at + 8 * 3600_000).toISOString(); // 北京时间
 const start = (day: string) => Date.parse(day + "T00:00:00+08:00");
@@ -157,24 +159,35 @@ export async function desk(request: Request, env: Env, now = Date.now()): Promis
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
   if (!env.DESK_PASSWORD) return new Response("面板还没有设置密码。", {status: 503, headers});
   if (!await allowed(request, env.DESK_PASSWORD)) return new Response("需要密码。", {status: 401, headers: {...headers, "WWW-Authenticate": 'Basic realm="xiyu.news desk", charset="UTF-8"'}});
-  const today = clock(now).slice(0, 10), query = new URL(request.url).searchParams, asked = query.get("d") ?? "";
-  const days = Array.from({length: 7}, (_, i) => clock(now - i * 86400_000).slice(0, 10)), day = days.includes(asked) ? asked : today;
-  const {items: all, status, down} = await env.DESK.getByName("main").read(start(day), start(day) + 86400_000);
+  const query = new URL(request.url).searchParams, days = Array.from({length: 7}, (_, i) => clock(now - i * 86400_000).slice(0, 10)), day = days.find(d => d === query.get("d"));
+  // 平时看近 24 小时，免得零点一过就空了；也可以翻某一天
+  const from = day ? start(day) : Math.floor(now / 600_000) * 600_000 - 86400_000;
+  const {items: all, status, down} = await env.DESK.getByName("main").read(from, from + (day ? 86400_000 : 2 * 86400_000));
   // 还没翻译的先不显示；试了几次都不行或等太久的显示原文，免得漏掉消息
   const items = all.filter(item => item.zh_title || item.tries >= TRIES || now - item.seen > PATIENCE), waiting = all.length - items.length;
   const label = (source: string) => esc(LABEL[source] ?? source), count = new Map<string, number>();
   for (const item of items) count.set(item.source, (count.get(item.source) ?? 0) + 1);
-  const row = (item: Row) => {
-    const title = item.zh_title || item.title, text = spaced(item.zh_title ? item.zh_text : item.excerpt);
-    return `<li data-s="${esc(item.source)}" data-n="${item.seen}" data-en="${esc(item.zh_title ? item.title : "")}"><time>${clock(item.at).slice(11, 16)}</time><div><a href="${esc(item.url)}" rel="noopener noreferrer" target="_blank">${esc(title)}</a>${text ? `<p>${esc(text)}</p>${text.length > LONG ? `<button type="button" class="more" aria-expanded="false">展开全文</button>` : ""}` : ""}</div><span>${label(item.source)}${item.zh_title ? "" : "，未能翻译"}</span><button type="button">复制</button></li>`;
+  // 同一件事并成一行：时间按最早报道的算，标题和正文用写得最详细的那家
+  const events = group(items).map(members => members.map(i => items[i]!)).sort((a, b) => b[0]!.at - a[0]!.at);
+  const title = (item: Row) => figures(esc(item.zh_title || item.title)), text = (item: Row) => item.zh_title ? item.zh_text : item.excerpt;
+  const link = (item: Row, inside: string) => `<a href="${esc(item.url)}" rel="noopener noreferrer" target="_blank">${inside}</a>`;
+  const row = (event: Row[]) => {
+    const [main, ...others] = [...event].sort((a, b) => text(b).length - text(a).length) as [Row, ...Row[]], sources = [...new Set([main, ...others].map(item => item.source))];
+    const full = [main, ...others].map(item => `<article><h3>${title(item)}</h3>${text(item) ? `<p>${esc(spaced(text(item)))}</p>` : ""}<footer>${link(item, label(item.source) + " 原文")}<time>${clock(item.at).slice(11, 16)}</time>${item.zh_title ? "" : "未能翻译"}<button type="button" class="copy">复制</button></footer></article>`).join("");
+    return `<li data-s="${esc(sources.join("|"))}" data-n="${Math.min(...event.map(item => item.seen))}" data-at="${event[0]!.at}" data-hot="${sources.length}" data-en="${esc(event.map(item => item.zh_title ? item.title : "").join(" "))}"><time>${clock(event[0]!.at).slice(11, 16)}</time><i>${sources.length > 1 ? sources.length : ""}</i><div class="line" role="button" tabindex="0" aria-expanded="false"><strong>${title(main)}</strong> <span>${esc(text(main).slice(0, 160).replaceAll("\n", " "))}</span></div><cite>${link(main, label(main.source))}</cite><button type="button" class="copy">复制</button><div class="full">${full}</div></li>`;
   };
-  const bad = status.filter(s => s.error), last = Math.max(0, ...status.map(s => s.checked));
-  const body = `<section class="day desk"><header><h2>${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日</h2><p>${week(day)}，${items.length} 条</p><nav aria-label="其他日期">${days.filter(d => d !== day).slice(0, 6).map(d => `<a href="/desk/?d=${d}">${short(d)}</a>`).join("")}</nav></header>
-<button type="button" class="fresh" hidden></button>
-<form class="find" role="search"><input type="search" placeholder="筛选，中英文都行" aria-label="筛选标题和正文"><select aria-label="来源"><option value="">全部来源</option>${[...count].sort((a, b) => b[1] - a[1]).map(([name, n]) => `<option value="${esc(name)}">${label(name)} ${n}</option>`).join("")}</select></form>
-<ol>${items.map(row).join("")}</ol>
+  let last = "";
+  const list = events.map(event => {
+    const date = clock(event[0]!.at).slice(0, 10), mark = !day && last && date !== last ? `<li class="date">${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日，${week(date)}</li>` : "";
+    last = date;
+    return mark + row(event);
+  }).join("");
+  const bad = status.filter(s => s.error), checked = Math.max(0, ...status.map(s => s.checked));
+  const body = `<section class="desk"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${[...count].sort((a, b) => b[1] - a[1]).map(([name, n]) => `<option value="${esc(name)}">${label(name)} ${n}</option>`).join("")}</select><label><input type="checkbox">多家报道在前</label></form>
+<button type="button" class="fresh" hidden></button><nav aria-label="日期">${[`<a href="/desk/"${day ? "" : ' aria-current="page"'}>24 小时</a>`, ...days.map(d => `<a href="/desk/?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)}</a>`)].join("")}</nav></header>
+<ol>${list}</ol>
 <p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p>
-<p class="state"><span class="live"></span>${last ? `${clock(last).slice(11, 16)} 更新，每半小时抓一遍，机器翻译，以原文为准。有的来源只给一两句摘要，全文要点标题看。${waiting ? `还有 ${waiting} 条${down === SPENT ? "等着翻译，今天的免费额度用完了，早上 8 点继续" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}${status.length - bad.length} 个来源正常` : "还没有开始抓取"}${bad.length ? `，${bad.length} 个抓取失败：${bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、")}` : ""}</p></section>`;
+<p class="state"><span class="live"></span>${checked ? `${clock(checked).slice(11, 16)} 抓取，每半小时一遍。${waiting ? `还有 ${waiting} 条${down === SPENT ? "等着翻译，今天的免费额度用完了，早上 8 点继续" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}${status.length - bad.length} 个来源正常` : "还没有开始抓取"}${bad.length ? `，${bad.length} 个抓取失败：${bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、")}` : ""}。机器翻译，以原文为准。<span class="keys">键盘：J K 上下，空格展开，C 复制，O 打开原文，/ 筛选，Esc 收起</span></p></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
   if (query.get("have") === version) return new Response(null, {status: 204, headers});

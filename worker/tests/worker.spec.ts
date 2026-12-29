@@ -3,6 +3,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {desk, type Desk} from "../src/desk";
 import worker from "../src/index";
 import {daily} from "../src/schedule";
+import {group} from "../src/group";
 import {amounts} from "../src/translate";
 import {site, wantsMarkdown} from "../src/site";
 
@@ -171,10 +172,12 @@ describe("原始新闻面板", () => {
     const html = await response.text();
     expect(response.headers.get("Cache-Control")).toContain("no-store");
     expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
-    expect(html.match(/<li /g)).toHaveLength(2);
+    expect(html.match(/<li data-s/g)).toHaveLength(2);
+    expect(html).toContain("近 24 小时");
+    expect(html).toContain("2 件，2 条");
     expect(html).toContain('href="https://a.com/1?id=2"');
-    expect(html).toContain("译：ETF &#38; flows</a><p>译：Net inflow</p>");
-    expect(html).toContain("译：First line</a><p>译：More &#34;text&#34;</p>");
+    expect(html).toContain("<h3>译：ETF &#38; flows</h3><p>译：Net inflow</p>");
+    expect(html).toContain("<h3>译：First line</h3><p>译：More &#34;text&#34;</p>");
     expect(html).toContain("<time>04:00</time>");
     expect(html).toContain("美国 SEC（HTTP 403）");
     expect(html).not.toMatch(/javascript:|<script|a\.com\/old/);
@@ -232,7 +235,7 @@ describe("原始新闻面板", () => {
     const run = ai((title, text) => `译：${title}${text}`), stub = await use(run);
     for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
     expect(run).toHaveBeenCalledTimes(3);
-    expect(await page(now + 1200_000)).toContain("译：Bank opens today</a><p>译：The bank opens today</p>");
+    expect(await page(now + 1200_000)).toContain("<h3>译：Bank opens today</h3><p>译：The bank opens today</p>");
   });
 
   it("一直译不出中文才显示原文", async () => {
@@ -242,7 +245,7 @@ describe("原始新闻面板", () => {
     expect(run).toHaveBeenCalledTimes(1 + 5 * 2);
     expect(await stub.stats()).toMatchObject({waiting: 0, untranslated: 1});
     const html = await page(now + 1200_000);
-    expect(html).toContain("Fund raises new money</a><p>Led by A</p>");
+    expect(html).toContain("<h3>Fund raises new money</h3><p>Led by A</p>");
     expect(html).toContain("未能翻译");
   });
 
@@ -262,7 +265,7 @@ describe("原始新闻面板", () => {
     for (let i = 6; i < 9; i++) await round(stub, now + i * 600_000);
     expect(await stub.stats()).toMatchObject({waiting: 0, longer: 0});
     const html = await page(now + 4800_000);
-    expect(html).toContain(`<p>译：${para}\n\n译：Second part of the story.</p><button type="button" class="more"`);
+    expect(html).toContain(`<p>译：${para}\n\n译：Second part of the story.</p>`);
   });
 
   it("大额数字由程序换算成中文", () => {
@@ -285,8 +288,25 @@ describe("原始新闻面板", () => {
     expect(await changed.text()).toContain("译：Two new things");
   });
 
+  it("几家报道同一件事并成一行，用最详细的那家；同一家的模板文章不并", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const {host} = new URL(String(input));
+      if (host === "www.theblock.co") return new Response(rss(item("Mt. Gox moves $1.66 billion worth of bitcoin to fresh wallets", "https://h.com/1", "Mon, 28 Dec 2026 03:10:00 GMT", "Short") + item("Vietnam grants first exchange license", "https://h.com/2", "Mon, 28 Dec 2026 03:20:00 GMT")));
+      if (host === "decrypt.co") return new Response(rss(item("Mt. Gox-Linked Wallets Move $1.66 billion in Bitcoin", "https://h.com/3", "Mon, 28 Dec 2026 03:30:00 GMT", "Much longer body from Decrypt")));
+      return new Response(rss(""));
+    }));
+    const stub = await use(ai());
+    for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
+    const html = await page(now + 1200_000);
+    expect(html).toContain("2 件，3 条");
+    expect(html).toMatch(/data-s="Decrypt\|The Block"[^>]*data-hot="2"[^>]*><time>11:10<\/time><i>2<\/i>/);
+    expect(html).toContain("<b>16.6亿美元</b>");
+    const at = now, body = "";
+    expect(group([{title: "Bitcoin price in 2027 and how much ground BTC could recover", source: "a", at, excerpt: body}, {title: "Ethereum price in 2027 and how much ground ETH could recover", source: "a", at, excerpt: body}, {title: "GOPAX resumes withdrawals after 52-day halt", source: "a", at, excerpt: body}, {title: "Korean Exchange GOPAX Reopens After 52-Day Halt", source: "b", at, excerpt: body}])).toEqual([[0], [1], [2, 3]]);
+  });
+
   it("日期只接受最近七天", async () => {
-    for (const [d, title] of [["2026-12-27", "12 月 27 日"], ["2020-01-01", "12 月 28 日"], ["<x>", "12 月 28 日"]]) {
+    for (const [d, title] of [["2026-12-27", "12 月 27 日"], ["2020-01-01", "近 24 小时"], ["<x>", "近 24 小时"]]) {
       expect(await (await desk(get("/desk/?d=" + encodeURIComponent(d!), login("长 password")), {...secret(), DESK: env.DESK} as Env, now)).text()).toContain(`<h2>${title}</h2>`);
     }
   });
