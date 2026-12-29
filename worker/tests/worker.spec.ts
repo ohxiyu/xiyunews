@@ -128,8 +128,8 @@ describe("原始新闻面板", () => {
   const use = async (run: ReturnType<typeof vi.fn>, fresh = true) => {
     const stub = env.DESK.getByName("main");
     await runInDurableObject(stub, (desk, state) => {
-      (desk as unknown as {env: Env}).env = {...env, AI: {run}} as unknown as Env;
-      if (fresh) { state.storage.sql.exec("DELETE FROM items"); state.storage.kv.delete("spent"); }
+      (desk as unknown as {env: Env}).env = {...secret(), AI: {run}} as unknown as Env;
+      if (fresh) { state.storage.sql.exec("DELETE FROM items"); state.storage.kv.delete("spent"); (desk as unknown as {pages: Map<string, unknown>}).pages.clear(); }
     });
     return stub;
   };
@@ -303,6 +303,20 @@ describe("原始新闻面板", () => {
     expect(html).toContain("<b>16.6亿美元</b>");
     const at = now, body = "";
     expect(group([{title: "Bitcoin price in 2027 and how much ground BTC could recover", source: "a", at, excerpt: body}, {title: "Ethereum price in 2027 and how much ground ETH could recover", source: "a", at, excerpt: body}, {title: "GOPAX resumes withdrawals after 52-day halt", source: "a", at, excerpt: body}, {title: "Korean Exchange GOPAX Reopens After 52-Day Halt", source: "b", at, excerpt: body}])).toEqual([[0], [1], [2, 3]]);
+  });
+
+  it("页面在后台排好存着：没有新内容时不重排，翻乱写的日期也不会多占地方", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("One new thing", "https://i.com/1", "Mon, 28 Dec 2026 03:30:00 GMT") : ""))));
+    const stub = await use(ai());
+    for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
+    const at = now + 1200_000, count = () => runInDurableObject(stub, desk => (desk as unknown as {pages: Map<string, unknown>}).pages.size);
+    const first = await page(at);
+    expect(await page(at + 60_000)).toBe(first);
+    expect(await count()).toBe(1);
+    for (const d of ["x", "2020-01-01", "../"]) await desk(get("/desk/?d=" + d, login("长 password")), {...secret(), DESK: env.DESK} as Env, at);
+    expect(await count()).toBe(1);
+    await stub.collect(now + 1800_000);
+    expect(await count()).toBe(0);
   });
 
   it("日期只接受最近七天", async () => {
