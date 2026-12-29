@@ -1,8 +1,8 @@
-// 原始新闻面板：筛选、关注、排序、右侧全文、复制、键盘操作、标出新到的和看过的、每分钟自动更新
+// 原始新闻面板：筛选、分类、热点、右侧全文、复制、键盘操作、标出新到的和看过的、每分钟自动更新
 const desk = document.querySelector(".desk"), list = desk.querySelector("ol"), none = desk.querySelector(".none"), fresh = desk.querySelector(".fresh"), title = document.title;
-const [find, from] = desk.querySelectorAll(".find>*"), hot = desk.querySelector(".find [type=checkbox]");
-const reader = desk.querySelector(".reader"), bar = desk.querySelector(".watch"), wide = matchMedia("(min-width:1100px)");
-let rows = [], waiting = null, arrived = 0, picked = "";
+const [find, from] = desk.querySelectorAll(".find>*"), pane = desk.querySelector(".pane");
+const reader = desk.querySelector(".reader"), bar = desk.querySelector(".watch"), sources = desk.querySelector(".from"), wide = matchMedia("(min-width:1100px)");
+let rows = [], waiting = null, arrived = 0, view = "all"; // view：all 全部，hot 热点，unread 未读，或者 "=" 加关注的名字
 const collect = (root) => [...root.querySelectorAll("li[data-n]")];
 const links = (li) => [...li.querySelectorAll(".full a")].map((a) => a.href);
 const store = (key, value) => { try { if (value === undefined) return JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify(value)); } catch { return null; } };
@@ -21,46 +21,55 @@ const watched = store("desk-watch") ?? [
   {name: "交易所", words: "交易所|币安|binance|coinbase|okx|bybit|kraken|upbit|hyperliquid"},
   {name: "稳定币", words: "稳定币|stablecoin|usdt|usdc|tether|circle"},
 ];
+const HOT = 2, TOP = 6; // 至少 2 家在报算热点，全部里最多放 6 件在最前面
+const group = () => (view[0] === "=" ? watched.find((w) => w.name === view.slice(1)) : undefined);
+const shows = {all: () => true, hot: (li) => li.dataset.hot >= HOT, unread: (li) => !li.classList.contains("read")};
+const button = (value, label, count, on, tag = "i") => {
+  const b = document.createElement("button"), n = document.createElement(tag);
+  b.type = "button"; b.dataset.value = value; b.textContent = label; n.textContent = count || "";
+  if (on !== undefined) b.setAttribute("aria-pressed", on);
+  b.append(n);
+  return b;
+};
 const chips = () => {
-  const button = (name, label, on) => { const b = document.createElement("button"); b.type = "button"; b.dataset.name = name; b.textContent = label; if (on !== undefined) b.setAttribute("aria-pressed", on); return b; };
-  const all = watched.map(({name, words}) => {
-    const b = button(name, name, name === picked), left = rows.filter((li) => !li.classList.contains("read") && about(li, words)).length, n = document.createElement("b");
-    b.title = words;
-    n.textContent = left || "";
-    b.append(n);
-    return b;
-  });
-  if (find.value.trim() && !watched.some((w) => w.words === find.value.trim())) all.push(button("+", `关注“${find.value.trim()}”`));
-  if (picked) all.push(button("-", `删除“${picked}”`));
+  const words = find.value.trim(), unread = rows.filter(shows.unread);
+  const all = [button("all", "全部", rows.length, view === "all"), button("hot", "热点", rows.filter(shows.hot).length, view === "hot"), button("unread", "未读", unread.length, view === "unread")];
+  for (const w of watched) { const b = button("=" + w.name, w.name, unread.filter((li) => about(li, w.words)).length, view === "=" + w.name, "b"); b.title = w.words; all.push(b); }
+  if (words && !watched.some((w) => w.words === words)) all.push(button("+", `关注“${words}”`));
+  if (group()) all.push(button("-", `删除“${group().name}”`));
   bar.replaceChildren(...all);
+  sources.replaceChildren(...[...from.options].map((o) => button(o.value, o.textContent, o.dataset.count, o.value === from.value)));
 };
 const arrange = () => {
-  const group = watched.find((w) => w.name === picked);
-  for (const li of rows) li.hidden = !!(from.value && !li.dataset.s.split("|").includes(from.value)) || !!(group && !about(li, group.words)) || !match((li.textContent + li.dataset.en).toLowerCase(), find.value);
+  const watch = group(), plain = view === "all" && !from.value && !find.value.trim();
+  for (const li of rows) li.hidden = !(watch ? about(li, watch.words) : shows[view](li)) || !!(from.value && !li.dataset.s.split("|").includes(from.value)) || !match((li.textContent + li.dataset.en).toLowerCase(), find.value);
+  // 全部里把热点放最前面，热点里按家数排，其余按时间
+  const heat = (a, b) => b.dataset.hot - a.dataset.hot || a.dataset.i - b.dataset.i, all = [...list.querySelectorAll("li:not(.top-head)")].sort((a, b) => a.dataset.i - b.dataset.i);
+  const top = plain ? rows.filter((li) => li.dataset.hot >= HOT).sort(heat).slice(0, TOP) : [], heads = [];
+  list.querySelectorAll(".top-head").forEach((li) => li.remove());
+  const head = (text) => { const li = document.createElement("li"); li.className = "head top-head"; li.textContent = text; return li; };
+  if (top.length) list.append(head("热点"), ...top, head("最新"));
+  list.append(...(view === "hot" ? all.sort((a, b) => (a.dataset.n && b.dataset.n ? heat(a, b) : a.dataset.n ? -1 : 1)) : all.filter((li) => !top.includes(li))));
+  // 下面没有内容的日期不显示
+  let below = false;
+  for (const li of [...list.children].reverse()) if (li.dataset.n) below ||= !li.hidden; else if (!li.matches(".top-head")) { li.hidden = !below || view === "hot"; below = false; }
   none.hidden = rows.some((li) => !li.hidden);
   chips();
 };
+const choose = (value) => { view = view === value ? "all" : value; arrange(); pane.scrollTop = 0; };
 bar.addEventListener("click", (e) => {
-  const name = e.target.closest("button")?.dataset.name, words = find.value.trim();
-  if (!name) return;
-  if (name === "+") { watched.push({name: words, words}); picked = words; find.value = ""; store("desk-watch", watched); }
-  else if (name === "-") { if (!confirm(`删除关注“${picked}”？`)) return; watched.splice(watched.findIndex((w) => w.name === picked), 1); picked = ""; store("desk-watch", watched); }
-  else picked = picked === name ? "" : name;
-  arrange();
+  const value = e.target.closest("button")?.dataset.value, words = find.value.trim();
+  if (!value) return;
+  if (value === "+") { watched.push({name: words, words}); find.value = ""; store("desk-watch", watched); choose("=" + words); }
+  else if (value === "-") { if (!confirm(`删除关注“${group().name}”？`)) return; watched.splice(watched.indexOf(group()), 1); store("desk-watch", watched); choose("all"); }
+  else choose(value);
 });
-// 多家报道在前：家数相同的仍按时间
-const order = () => {
-  list.classList.toggle("hot", hot.checked);
-  const all = [...list.children].map((li, i) => [li, i]);
-  const key = ([li]) => (hot.checked ? Number(li.dataset.hot ?? 0) : 0);
-  list.append(...all.sort((a, b) => key(b) - key(a) || (a[0].dataset.i ?? a[1]) - (b[0].dataset.i ?? b[1])).map(([li]) => li));
-};
+sources.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { from.value = from.value === b.dataset.value ? "" : b.dataset.value; arrange(); pane.scrollTop = 0; } });
 const start = () => {
   [...list.children].forEach((li, i) => { li.dataset.i = i; });
   rows = collect(list);
   const read = new Set(store("desk-read") ?? []);
   for (const li of rows) if (links(li).some((url) => read.has(url))) li.classList.add("read");
-  if (hot.checked) order();
   arrange();
 };
 const remember = (mark) => {
@@ -77,14 +86,25 @@ const seen = (li) => {
   chips();
 };
 // 宽屏：在右边显示全文，列表不动
+const make = (tag, text, props = {}) => Object.assign(document.createElement(tag), {textContent: text}, props);
+const ago = (at) => { const minutes = Math.max(1, Math.round((Date.now() - at) / 60000)); return minutes < 60 ? `${minutes} 分钟前` : minutes < 1440 ? `${Math.floor(minutes / 60)} 小时前` : `${Math.floor(minutes / 1440)} 天前`; };
 const show = (li, glance) => {
   const before = rows.find((other) => other.classList.contains("on"));
   if (before) seen(before);
   for (const other of rows) other.classList.toggle("on", other === li);
-  const head = document.createElement("h2"), meta = document.createElement("p");
+  const [main, ...others] = [...li.querySelectorAll(".full article")].map((x) => x.cloneNode(true)), bar = document.createElement("header"), head = make("h2", ""), moves = document.createElement("span");
+  moves.append(make("button", "上一条", {type: "button", className: "back"}), make("button", "下一条", {type: "button", className: "next-one"}));
+  bar.append(make("a", "打开原文", {href: main.querySelector("a").href, target: "_blank", rel: "noopener noreferrer"}), make("button", "复制", {type: "button", className: "copy"}), moves);
   head.append(...li.querySelector("strong").cloneNode(true).childNodes);
-  meta.textContent = `${li.querySelector("time").textContent} 最早报道，共 ${li.dataset.hot} 家`;
-  reader.replaceChildren(head, meta, li.querySelector(".full").cloneNode(true));
+  reader.replaceChildren(bar, head, make("p", `${main.querySelector("a").textContent.replace(" 原文", "")}，${li.dataset.hot > 1 ? `${li.dataset.hot} 家在报，最早 ` : ""}${li.querySelector("time").textContent}（${ago(li.dataset.at)}）`), main);
+  if (!main.querySelector("p")) reader.append(make("p", "这个来源只给了标题，点“打开原文”看全文。"));
+  if (others.length) reader.append(make("h4", "其他报道"));
+  for (const other of others) {
+    const box = document.createElement("details"), line = document.createElement("summary");
+    line.append(make("strong", other.querySelector("h3").textContent), make("cite", other.querySelector("a").textContent.replace(" 原文", "")), make("time", other.querySelector("time").textContent));
+    box.append(line, other);
+    reader.append(box);
+  }
   reader.scrollTop = 0;
   if (!glance) seen(li);
 };
@@ -96,7 +116,7 @@ const toggle = (li, open = !li.classList.contains("open")) => {
   li.scrollIntoView({block: "nearest"});
 };
 const copy = async (button) => {
-  const li = button.closest("li"), part = button.closest("article") ?? li?.querySelector("article");
+  const li = button.closest("li"), part = button.closest("article") ?? (li ?? reader).querySelector("article");
   const text = [part.querySelector("h3"), part.querySelector("p")].filter(Boolean).map((x) => x.textContent).join("\n\n");
   let done = true;
   try { await navigator.clipboard.writeText(text); } catch { done = false; }
@@ -104,31 +124,41 @@ const copy = async (button) => {
   button.classList.toggle("ok", done);
   setTimeout(() => { button.textContent = "复制"; button.classList.remove("ok"); }, 1500);
 };
-reader.addEventListener("click", (e) => { const button = e.target.closest(".copy"); if (button) copy(button); });
+reader.addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (button?.matches(".copy")) copy(button);
+  else if (button) go(button.matches(".back") ? -1 : 1);
+});
 list.addEventListener("click", (e) => {
   const button = e.target.closest(".copy"), line = e.target.closest(".line");
   if (button) copy(button);
   else if (line && !String(getSelection())) toggle(line.closest("li"));
 });
 
+const shown = () => collect(list).filter((li) => !li.hidden);
+const current = () => document.activeElement.closest?.("li[data-n]") ?? rows.find((li) => li.classList.contains("on") && !li.hidden);
+const go = (step) => {
+  const all = shown(), here = current(), li = here ? all[all.indexOf(here) + step] : all[0];
+  if (!li) return;
+  li.querySelector(".line").focus({preventScroll: true});
+  li.scrollIntoView({block: "nearest"});
+  if (wide.matches) show(li);
+};
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.matches("input,select")) { if (e.key === "Escape") { if (e.target === find) find.value = ""; e.target.blur(); arrange(); } return; }
-  const shown = collect(list).filter((li) => !li.hidden), here = document.activeElement.closest?.("li[data-n]") ?? shown.find((li) => li.classList.contains("on")), key = e.key.toLowerCase();
-  const go = (li) => { if (!li) return; li.querySelector(".line").focus({preventScroll: true}); li.scrollIntoView({block: "nearest"}); if (wide.matches) show(li); };
-  const next = () => go(here ? shown[shown.indexOf(here) + 1] : shown[0]), back = () => go(here ? shown[shown.indexOf(here) - 1] : shown[0]);
+  const here = current(), key = e.key.toLowerCase();
   if (key === "/") find.focus();
-  else if (key === "j" || key === "arrowdown") next();
-  else if (key === "k" || key === "arrowup") back();
-  else if (/^[1-9]$/.test(key) && watched[key - 1]) { picked = picked === watched[key - 1].name ? "" : watched[key - 1].name; arrange(); }
-  else if (key === "escape") { picked = ""; for (const li of rows) if (li.classList.contains("open")) toggle(li, false); arrange(); }
-  else if (e.target.matches("a,button")) return;
+  else if (key === "j" || key === "arrowdown") go(1);
+  else if (key === "k" || key === "arrowup") go(-1);
+  else if (/^[1-9]$/.test(key) && watched[key - 1]) choose("=" + watched[key - 1].name);
+  else if (key === "escape") { for (const li of rows) if (li.classList.contains("open")) toggle(li, false); from.value = ""; view = "all"; arrange(); }
+  else if (e.target.matches("a,button,summary")) return;
   else if (key === " " && wide.matches) {
     // 先往下读，读完了到下一件
-    if (!here) next();
-    else if (e.shiftKey) reader.scrollBy({top: -reader.clientHeight * 0.85});
-    else if (reader.scrollTop + reader.clientHeight < reader.scrollHeight - 4) reader.scrollBy({top: reader.clientHeight * 0.85});
-    else next();
+    if (here && e.shiftKey) reader.scrollBy({top: -reader.clientHeight * 0.85});
+    else if (here && reader.scrollTop + reader.clientHeight < reader.scrollHeight - 4) reader.scrollBy({top: reader.clientHeight * 0.85});
+    else go(1);
   }
   else if (!here) return;
   else if (key === " " || key === "enter") toggle(here);
@@ -149,7 +179,7 @@ const apply = () => {
     if (links(li).some((url) => on.has(url))) li.classList.add("on");
     if (links(li).some((url) => open.has(url))) { li.classList.add("open"); li.querySelector(".line").setAttribute("aria-expanded", true); }
   }
-  for (const part of ["header>p", "ol", ".find select", "nav", ".state"]) desk.querySelector(part).replaceChildren(...waiting.querySelector(part).childNodes);
+  for (const part of [".pane>header>p", "ol", ".find select", "nav", ".state"]) desk.querySelector(part).replaceChildren(...waiting.querySelector(part).childNodes);
   from.value = source;
   if (from.selectedIndex < 0) from.value = "";
   desk.dataset.v = waiting.dataset.v;
@@ -173,7 +203,7 @@ const check = async () => {
     if (!next) throw new Error("没有内容");
     waiting = next;
     const count = added().length;
-    if (!count || (scrollY < 30 && !rows.some((li) => li.classList.contains("open")))) return apply();
+    if (!count || ((wide.matches ? pane.scrollTop : scrollY) < 30 && !rows.some((li) => li.classList.contains("open")))) return apply();
     fresh.textContent = `${count} 件新消息`;
     fresh.hidden = false;
     if (document.hidden) document.title = `(${arrived + count}) ${title}`;
@@ -183,12 +213,10 @@ const check = async () => {
 find.form.addEventListener("submit", (e) => e.preventDefault());
 find.addEventListener("input", arrange);
 from.addEventListener("change", arrange);
-hot.addEventListener("change", () => { store("desk-hot", hot.checked); order(); });
-hot.checked = !!store("desk-hot");
 start();
 remember(true);
-if (wide.matches && rows.length) show(rows[0], true); // 打开时先放最新的一件，翻到下一件才算看过
-fresh.addEventListener("click", () => { apply(); scrollTo({top: 0}); });
+if (wide.matches && rows.length) show(shown()[0], true); // 打开时先放第一件，翻到下一件才算看过
+fresh.addEventListener("click", () => { apply(); pane.scrollTop = 0; scrollTo({top: 0}); });
 live("每分钟自动更新。");
 setInterval(check, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { arrived = 0; document.title = title; check(); } });
