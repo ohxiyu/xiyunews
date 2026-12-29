@@ -29,7 +29,7 @@ const jsonLd = (html: string): unknown[] => [...html.matchAll(/<script[^>]*appli
 export function article(html: string, title: string): string {
   const facts = jsonLd(html) as {articleBody?: unknown; isAccessibleForFree?: unknown}[];
   if (facts.some(x => /^false$/i.test(String(x?.isAccessibleForFree)))) return "";
-  const clean = html.replace(/<!--[\s\S]*?-->/g, "").replace(SKIP, " ");
+  const clean = html.split("<!--").map((part, i) => i ? part.split("-->").slice(1).join(" ") : part).join(" ").replace(SKIP, " ");
   const region = (tag: string) => [...clean.matchAll(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}\\s*>`, "gi"))].map(m => m[0]);
   const read = (part: string): string[] => {
     const lines: string[] = [];

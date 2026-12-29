@@ -314,7 +314,7 @@ describe("原始新闻面板", () => {
 
   it("来源嫌太频繁就歇两小时", async () => {
     let time = now, asked = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => { if (String(input).includes("cryptoslate.com")) { asked++; return new Response("", {status: 429}); } return new Response(rss("")); }));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => { if (new URL(String(input)).host === "cryptoslate.com") { asked++; return new Response("", {status: 429}); } return new Response(rss("")); }));
     const stub = await use(ai());
     for (let i = 0; i < 18; i++) await stub.collect(time += 600_000); // 三小时，平时会问六次
     expect(asked).toBe(2);
