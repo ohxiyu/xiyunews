@@ -1,4 +1,4 @@
-import {desk} from "./desk";
+import {desk, share} from "./desk";
 import {ready} from "./github";
 import {daily} from "./schedule";
 import {site} from "./site";
@@ -21,6 +21,8 @@ export default {
     }
     if (path === "/desk") return Response.redirect(new URL("/desk/", request.url).href, 308);
     if (path === "/desk/" || path === "/desk.html") return desk(request, env);
+    const shared = /^\/desk\/s\/([\w-]+)\/?$/.exec(path);
+    if (shared) return share(shared[1]!, request, env);
     return site(request, env);
   },
   async scheduled(controller, env, context): Promise<void> {
