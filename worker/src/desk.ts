@@ -25,8 +25,11 @@ type Trouble = {error: string; down: string};
 export type Stats = {items: number; waiting: number; longer: number; untranslated: number; failed: string[]; neurons: number} & Trouble;
 const SPENT = "今天的免费额度用完了";
 
+type Page = {body: Uint8Array; version: string};
+
 export class Desk extends DurableObject<Env> {
   private sql = this.ctx.storage.sql;
+  private pages = new Map<string, Promise<Page>>(); // 排好的页面，内容变了或过了 10 分钟就重排
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql.exec("CREATE TABLE IF NOT EXISTS items (url TEXT PRIMARY KEY, source TEXT, title TEXT, excerpt TEXT, at INTEGER, seen INTEGER)");
@@ -59,6 +62,7 @@ export class Desk extends DurableObject<Env> {
       this.sql.exec("INSERT INTO sources VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET error = excluded.error, checked = excluded.checked", source.name, error, now);
     }));
     this.sql.exec("DELETE FROM items WHERE at < ?", now - KEEP);
+    this.pages.clear();
     if (this.untranslated(1).length) await this.ctx.storage.setAlarm(Date.now() + 2000);
     return {added, failed};
   }
@@ -101,6 +105,7 @@ export class Desk extends DurableObject<Env> {
     for (const url of [...bad, ...done ? refused : []]) this.sql.exec("UPDATE items SET tries = tries + 1 WHERE url = ?", url);
     kv.put("spent", {day: today, neurons});
     kv.put("translate", {error, down});
+    this.pages.clear();
     return {done, down};
   }
 
@@ -122,7 +127,21 @@ export class Desk extends DurableObject<Env> {
 
   private trouble(): Trouble { return this.ctx.storage.kv.get<Trouble>("translate") ?? {error: "", down: ""}; }
 
-  read(from: number, to: number): {items: Row[]; status: Status[]; down: string} {
+  /** 归类和排版很费计算，免费版的网页请求只有 10 毫秒，所以放在这里做，做好了存着 */
+  async page(asked: string | null, have: string | null, now: number): Promise<Response> {
+    const day = lastDays(now).find(d => d === asked), key = `${Math.floor(now / 600_000)} ${day ?? "now"}`;
+    for (const old of this.pages.keys()) if (old.split(" ")[0] !== key.split(" ")[0]) this.pages.delete(old);
+    let page = this.pages.get(key);
+    if (!page) {
+      page = render(this.env, (from, to) => this.read(from, to), day, now);
+      this.pages.set(key, page);
+      page.catch(() => this.pages.delete(key));
+    }
+    const {body, version} = await page;
+    return have === version ? new Response(null, {status: 204, headers: HEADERS}) : new Response(body, {headers: HEADERS});
+  }
+
+  private read(from: number, to: number): {items: Row[]; status: Status[]; down: string} {
     return {
       down: this.trouble().down,
       items: this.sql.exec<Row>("SELECT * FROM items WHERE at >= ? AND at < ? ORDER BY at DESC", from, to).toArray(),
@@ -137,6 +156,7 @@ const spaced = (text: string) => text.length / text.split("\n").length > 40 ? te
 const figures = (html: string) => html.replace(/(?:[$€£]\s?\d[\d,.]*|\d[\d,.]*\s?(?:万亿|亿|万|美元|%|(?:BTC|ETH|SOL|XRP)\b|枚))(?:\s?(?:万亿|亿|万))?(?:\s?(?:美元|欧元|英镑|港元|韩元|枚))?/g, "<b>$&</b>");
 const esc = (text: string) => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const clock = (at: number) => new Date(at + 8 * 3600_000).toISOString(); // 北京时间
+const lastDays = (now: number) => Array.from({length: 7}, (_, i) => clock(now - i * 86400_000).slice(0, 10));
 const start = (day: string) => Date.parse(day + "T00:00:00+08:00");
 const short = (day: string) => `${Number(day.slice(5, 7))}.${Number(day.slice(8))}`;
 const week = (day: string) => "周" + "日一二三四五六"[new Date(day).getUTCDay()];
@@ -154,15 +174,22 @@ async function allowed(request: Request, password: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
+const HEADERS = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
+
+/** 只核对密码，页面由 Desk 排好直接转出去 */
 export async function desk(request: Request, env: Env, now = Date.now()): Promise<Response> {
-  const headers = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Content-Type": "text/html; charset=utf-8",
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
-  if (!env.DESK_PASSWORD) return new Response("面板还没有设置密码。", {status: 503, headers});
-  if (!await allowed(request, env.DESK_PASSWORD)) return new Response("需要密码。", {status: 401, headers: {...headers, "WWW-Authenticate": 'Basic realm="xiyu.news desk", charset="UTF-8"'}});
-  const query = new URL(request.url).searchParams, days = Array.from({length: 7}, (_, i) => clock(now - i * 86400_000).slice(0, 10)), day = days.find(d => d === query.get("d"));
+  if (!env.DESK_PASSWORD) return new Response("面板还没有设置密码。", {status: 503, headers: HEADERS});
+  if (!await allowed(request, env.DESK_PASSWORD)) return new Response("需要密码。", {status: 401, headers: {...HEADERS, "WWW-Authenticate": 'Basic realm="xiyu.news desk", charset="UTF-8"'}});
+  const query = new URL(request.url).searchParams;
+  return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now);
+}
+
+async function render(env: Env, read: (from: number, to: number) => {items: Row[]; status: Status[]; down: string}, day: string | undefined, now: number): Promise<Page> {
+  const days = lastDays(now);
   // 平时看近 24 小时，免得零点一过就空了；也可以翻某一天
   const from = day ? start(day) : Math.floor(now / 600_000) * 600_000 - 86400_000;
-  const {items: all, status, down} = await env.DESK.getByName("main").read(from, from + (day ? 86400_000 : 2 * 86400_000));
+  const {items: all, status, down} = read(from, from + (day ? 86400_000 : 2 * 86400_000));
   // 还没翻译的先不显示；试了几次都不行或等太久的显示原文，免得漏掉消息
   const items = all.filter(item => item.zh_title || item.tries >= TRIES || now - item.seen > PATIENCE), waiting = all.length - items.length;
   const label = (source: string) => esc(LABEL[source] ?? source), count = new Map<string, number>();
@@ -193,7 +220,6 @@ export async function desk(request: Request, env: Env, now = Date.now()): Promis
 <div class="state"><p><span class="live"></span>${checked ? `${clock(checked).slice(11, 16)} 抓取。${waiting ? `还有 ${waiting} 条${down === SPENT ? "等着翻译，今天的免费额度用完了，早上 8 点继续" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p><details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details><details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</details></div></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
-  if (query.get("have") === version) return new Response(null, {status: 204, headers});
-  const page = await (await env.ASSETS.fetch(new URL("/desk", request.url).href)).text();
-  return new Response(page.replace("<!--desk-->", () => body.replace("<section ", `<section data-v="${version}" `)), {headers});
+  const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();
+  return {version, body: new TextEncoder().encode(shell.replace("<!--desk-->", () => body.replace("<section ", `<section data-v="${version}" `)))};
 }
