@@ -2,6 +2,7 @@
 const desk = document.querySelector(".desk"), list = desk.querySelector("ol"), none = desk.querySelector(".none"), fresh = desk.querySelector(".fresh"), title = document.title;
 const [find, from] = desk.querySelectorAll(".find>*"), pane = desk.querySelector(".pane");
 const reader = desk.querySelector(".reader"), bar = desk.querySelector(".watch"), sources = desk.querySelector(".from"), wide = matchMedia("(min-width:1100px)");
+const isPublic = "open" in desk.dataset;
 let rows = [], waiting = null, arrived = 0, view = "all"; // view：all 全部，hot 热点，unread 未读，或者 "=" 加关注的名字
 const collect = (root) => [...root.querySelectorAll("li[data-n]")];
 const links = (li) => [...li.querySelectorAll(".full a")].map((a) => a.href);
@@ -187,7 +188,7 @@ const apply = () => {
   fresh.hidden = true;
   start();
   remember(false);
-  live("每分钟自动更新。");
+  live(`每${isPublic ? " 5 " : ""}分钟自动更新。`);
   if (focus.size) rows.find((li) => links(li).some((url) => focus.has(url)))?.querySelector(".line").focus({preventScroll: true});
   if (document.hidden && recent.length) document.title = `(${arrived += recent.length}) ${title}`;
 };
@@ -197,7 +198,7 @@ const check = async () => {
     url.searchParams.set("have", (waiting ?? desk).dataset.v);
     const answer = await fetch(url);
     if (!answer.ok) throw new Error(answer.status);
-    live("每分钟自动更新。");
+    live(`每${isPublic ? " 5 " : ""}分钟自动更新。`);
     if (answer.status === 204) return;
     const next = new DOMParser().parseFromString(await answer.text(), "text/html").querySelector(".desk");
     if (!next) throw new Error("没有内容");
@@ -217,6 +218,6 @@ start();
 remember(true);
 if (wide.matches && rows.length) show(shown()[0], true); // 打开时先放第一件，翻到下一件才算看过
 fresh.addEventListener("click", () => { apply(); pane.scrollTop = 0; scrollTo({top: 0}); });
-live("每分钟自动更新。");
-setInterval(check, 60000);
+live(`每${isPublic ? " 5 " : ""}分钟自动更新。`);
+setInterval(() => { if (!isPublic || !document.hidden) check(); }, isPublic ? 300000 : 60000); // 公开版看的人多，少问一些
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { arrived = 0; document.title = title; check(); } });

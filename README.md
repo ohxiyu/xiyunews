@@ -17,7 +17,7 @@
 
 ## 原始新闻面板
 
-[xiyu.news/desk/](https://xiyu.news/desk/) 只给站长看，要密码，用户名随便填。Cloudflare 每半小时把 `daily/config.json` 里的来源，加上只进面板的 `worker/desk-sources.json`，轮一遍，不筛选，全部列出，几家报道同一件事时并成一行。标题和正文用 Cloudflare 自带的模型译成中文，每条可以一键复制，打开着会每分钟自动更新。宽屏时三栏：左边分类，中间列表（几家都在报的热点在最前面），右边全文。关注的分组存在浏览器里。新消息先译标题和开头，再译全文（最长 4000 个英文字符）。来源只给摘要时去原网页取，网站规则不允许、要付费或拒绝访问的不取。只用免费额度：先按剩下的小时数给新消息的标题和开头留够，余下的才译全文；用到 9700 Neurons 就停，新消息先显示英文，早上 8 点继续。只保留七天，内容存在 Cloudflare，不进这个公开仓库。代码在 `worker/src/desk.ts`、`feed.ts`、`page.ts`、`translate.ts` 和 `group.ts`。
+[xiyu.news/desk/](https://xiyu.news/desk/) 谁都能看，只有标题、摘要和原文链接；[/desk/news.json](https://xiyu.news/desk/news.json) 是给程序读的数据版。[/desk/full/](https://xiyu.news/desk/full/) 是站长自己的全文版，要密码，用户名随便填：全文翻译不公开，免得侵权。Cloudflare 每半小时把 `daily/config.json` 里的来源，加上只进面板的 `worker/desk-sources.json`，轮一遍，不筛选，全部列出，几家报道同一件事时并成一行。标题和正文用 Cloudflare 自带的模型译成中文，每条可以一键复制，打开着会每分钟自动更新。宽屏时三栏：左边分类，中间列表（几家都在报的热点在最前面），右边全文。关注的分组存在浏览器里。新消息先译标题和开头，再译全文（最长 4000 个英文字符）。来源只给摘要时去原网页取，网站规则不允许、要付费或拒绝访问的不取。只用免费额度：先按剩下的小时数给新消息的标题和开头留够，余下的才译全文；用到 9700 Neurons 就停，新消息先显示英文，早上 8 点继续。只保留七天，内容存在 Cloudflare，不进这个公开仓库。代码在 `worker/src/desk.ts`、`feed.ts`、`page.ts`、`translate.ts` 和 `group.ts`。
 
 ## 目录
 
@@ -47,8 +47,7 @@
 | `SILICONFLOW_API_KEY` | GitHub Secrets | 写稿 |
 | `X_CONSUMER_KEY`、`X_CONSUMER_SECRET`、`X_ACCESS_TOKEN`、`X_ACCESS_SECRET` | GitHub Secrets | 发推 |
 | `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` | GitHub Secrets | 发布 |
-| `DESK_SHARE` | Cloudflare Worker `xiyunews` | 面板分享链接 `/desk/s/这串字符` 的字符，至少 16 位字母或数字。别人点开只看得到标题和摘要；后面加 `/news.json` 是给程序读的数据版。换掉它旧链接就失效，删掉就不能分享 |
-| `DESK_PASSWORD` | Cloudflare Worker `xiyunews` | 原始新闻面板的密码。没设置时面板打不开 |
+| `DESK_PASSWORD` | Cloudflare Worker `xiyunews` | 面板全文版 `/desk/full/` 的密码。没设置时全文版打不开，公开版不受影响 |
 | `GITHUB_DISPATCH_TOKEN` | Cloudflare Worker `xiyunews` | 准点触发。会到期，只需这个仓库的 Actions 读写和 Contents 只读权限 |
 
 ## 不要删的分支和数据

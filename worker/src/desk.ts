@@ -6,7 +6,7 @@ import {group} from "./group";
 import {article, permitted} from "./page";
 import {calls, translate} from "./translate";
 
-// 只给站长看的原始新闻面板。日报的来源都用，另加只进面板的 desk-sources.json。不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
+// 原始新闻面板：公开版只有标题和摘要，全文版只给站长看。日报的来源都用，另加只进面板的 desk-sources.json。不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
 const KEEP = 7 * 86400_000, ROUND = 3; // 每 10 分钟抓三分之一，半小时轮完一遍
 // 免费版的上限：每次运行对外请求 50 次；每天翻译 10000 Neurons、读 500 万行、写 10 万行，北京时间 8 点重置
 const ASKS = 40, AT_ONCE = 6, TRIES = 6; // 一批最多问模型 40 次，做完再接下一批；一条最多试 6 次
@@ -226,8 +226,8 @@ export class Desk extends DurableObject<Env> {
       page.catch(() => this.pages.delete(key));
     }
     const {body, version, json: data} = await page;
-    if (json) return new Response(data, {headers: {...HEADERS, "Content-Type": "application/json; charset=utf-8"}});
-    return have === version ? new Response(null, {status: 204, headers: HEADERS}) : new Response(body, {headers: HEADERS});
+    if (json) return new Response(data, {headers: {...HEADERS, "Access-Control-Allow-Origin": "*", "Content-Type": "application/json; charset=utf-8"}});
+    return have === version ? new Response(null, {status: 204, headers: HEADERS}) : new Response(body, {headers: {...HEADERS, "X-Version": version}});
   }
 
   private read(from: number, to: number): {items: Row[]; status: Status[]; down: string; full: boolean} {
@@ -270,20 +270,10 @@ async function allowed(request: Request, password: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
-/** 分享链接：/desk/s/ 后面那串字符对上了就能看，只有标题和摘要；后面再加 /news.json 是同样内容的数据版，给程序读。换掉 DESK_SHARE，旧链接就失效。 */
-export async function share(given: string, request: Request, env: Env, now = Date.now(), json = false): Promise<Response> {
-  const key = env.DESK_SHARE?.trim() ?? "", digest = (value: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  const [a, b] = await Promise.all([digest(given), digest(key)]);
-  // 太短的容易被猜中，当作没设置
-  if (!/^[\w-]{16,}$/.test(key) || !crypto.subtle.timingSafeEqual(a, b)) return new Response("这个链接已经失效。", {status: 404, headers: HEADERS});
-  const query = new URL(request.url).searchParams;
-  return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now, true, json);
-}
-
 const HEADERS = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "Content-Type": "text/html; charset=utf-8",
   "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
 
-/** 只核对密码，页面由 Desk 排好直接转出去 */
+/** 站长自己的全文版 /desk/full/：只核对密码，页面由 Desk 排好直接转出去 */
 export async function desk(request: Request, env: Env, now = Date.now()): Promise<Response> {
   if (!env.DESK_PASSWORD) return new Response("面板还没有设置密码。", {status: 503, headers: HEADERS});
   if (!await allowed(request, env.DESK_PASSWORD)) return new Response("需要密码。", {status: 401, headers: {...HEADERS, "WWW-Authenticate": 'Basic realm="xiyu.news desk", charset="UTF-8"'}});
@@ -333,13 +323,13 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
 <div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button></header>
 <ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
 <aside class="reader" aria-label="全文"></aside>
-<div class="state"><p><span class="live"></span>${guest ? `${clock(checked).slice(11, 16)} 抓取。机器翻译，以原文为准。` : checked ? `${clock(checked).slice(11, 16)} 抓取。${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>`}<details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</details></div></section>`;
+<div class="state"><p><span class="live"></span>${guest ? `${clock(checked).slice(11, 16)} 抓取。机器翻译，以原文为准。<a href="/">xiyu.news 首页</a><a href="https://x.com/ohxiyu" rel="noopener noreferrer" target="_blank">关注 @ohxiyu</a>` : checked ? `${clock(checked).slice(11, 16)} 抓取。${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>`}<details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</details></div></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();
-  // 给别人的程序读的数据版，内容和分享页一样多
+  // 给程序读的数据版，内容和公开页一样多
   const json = guest ? JSON.stringify({
-    about: "xiyu.news 面板分享版。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，不加是近 24 小时。每半小时更新一轮，不必读得更勤。",
+    about: "xiyu.news 原始新闻。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，不加是近 24 小时。每半小时更新一轮，不必读得更勤。",
     updated_at: checked ? stamp(checked) : null, range: day ?? "近 24 小时", dates: days,
     news: events.map(event => {
       const [main] = [...event].sort((a, b) => whole(b).length - whole(a).length) as [Row];
@@ -347,5 +337,19 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
         articles: event.map(item => ({source: LABEL[item.source] ?? item.source, url: item.url, time: stamp(item.at), original_title: item.title}))};
     }),
   }) : "";
-  return {version, json, body: new TextEncoder().encode(shell.replace("<!--desk-->", () => body.replace("<section ", `<section data-v="${version}" `)))};
+  return {version, json, body: new TextEncoder().encode(shell.replace("<!--desk-->", () => body.replace("<section ", `<section data-v="${version}"${guest ? " data-open" : ""} `)))};
+}
+
+/** 公开版：不用密码，只有标题和摘要；/desk/news.json 是同样内容的数据版。每分钟最多问 Desk 一次，人多也不多耗免费额度。 */
+export async function open(request: Request, env: Env, json = false, now = Date.now()): Promise<Response> {
+  const query = new URL(request.url).searchParams, day = lastDays(now).find(d => d === query.get("d")) ?? "";
+  const key = `https://xiyu.news/desk/cache/${Math.floor(now / 60_000)}/${day || "now"}/${json}`, cache = caches.default;
+  let page = await cache.match(key);
+  if (!page) {
+    const made = await env.DESK.getByName("main").page(day, null, now, true, json);
+    page = new Response(made.body, made);
+    page.headers.set("Cache-Control", "public, max-age=60");
+    await cache.put(key, page.clone());
+  }
+  return !json && query.get("have") === page.headers.get("X-Version") ? new Response(null, {status: 204, headers: HEADERS}) : page;
 }

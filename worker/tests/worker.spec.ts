@@ -1,6 +1,6 @@
 import {env, runDurableObjectAlarm, runInDurableObject} from "cloudflare:test";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {desk, share, type Desk} from "../src/desk";
+import {desk, open, type Desk} from "../src/desk";
 import worker from "../src/index";
 import {daily} from "../src/schedule";
 import {group} from "../src/group";
@@ -146,13 +146,13 @@ describe("原始新闻面板", () => {
   it("没有密码、密码不对或还没设置时，一条都看不到", async () => {
     const e = secret();
     for (const init of [undefined, login("错"), {headers: {Authorization: "Basic %%%"}}, {headers: {Authorization: "Bearer x"}}]) {
-      const response = await worker.fetch!(get("/desk/", init) as never, e);
+      const response = await worker.fetch!(get("/desk/full/", init) as never, e);
       expect(response.status).toBe(401);
       expect(response.headers.get("WWW-Authenticate")).toContain("Basic");
       expect(await response.text()).toBe("需要密码。");
     }
-    expect((await worker.fetch!(get("/desk.html") as never, e)).status).toBe(401);
-    expect((await worker.fetch!(get("/desk/", login("")) as never, with_({}))).status).toBe(503);
+    expect((await worker.fetch!(get("/desk/full") as never, e)).status).toBe(401);
+    expect((await worker.fetch!(get("/desk/full/", login("")) as never, with_({}))).status).toBe(503);
   });
 
   it("半小时轮完全部来源，只留七天，同一条不重复，网页内容不能变成代码", async () => {
@@ -322,33 +322,34 @@ describe("原始新闻面板", () => {
     expect(asked).toBe(2);
   });
 
-  it("分享链接：点开只有标题和摘要，换了字符或太短就失效，不影响自己的完整版", async () => {
+  it("公开版：不用密码，只有标题和摘要；一分钟内不重复问 Desk；旧分享链接转过来，全文版仍要密码", async () => {
     const para = "The bank said it will open to customers next week. ".repeat(8).trim(), full = Array.from({length: 5}, (_, i) => `<p>Part ${i}. ${para}</p>`).join("");
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("Bank opens today", "https://j.com/1", "Mon, 28 Dec 2026 03:30:00 GMT", full.replaceAll("<", "&lt;")) : ""))));
-    const stub = await use(ai((title, text) => `译：${title}\n\n${text.split("\n").map(x => "译：" + x).join("\n")}`)), key = "abcDEF1234567890xyz";
+    const stub = await use(ai((title, text) => `译：${title}\n\n${text.split("\n").map(x => "译：" + x).join("\n")}`)), at = now + 1200_000, e = {...secret(), DESK: env.DESK} as Env;
     for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
-    const at = now + 1200_000, open = (given: string, saved: string | undefined, query = "") => share(given, get("/desk/s/" + given + query), {...secret(), DESK: env.DESK, DESK_SHARE: saved} as Env, at);
-    const response = await open(key, key), html = await response.text();
+    const response = await open(get("/desk/"), e, false, at), html = await response.text();
     expect(response.status).toBe(200);
-    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(html).toContain("<h3>译：Bank opens today</h3>");
     expect(html).toContain("摘要，全文请看原文");
     expect(html).toContain('href="https://j.com/1"');
+    expect(html).toContain("data-open");
     expect(html).not.toMatch(/Part [1-4]|个来源正常/);
     expect(await page(at)).toContain("Part 4");
-    const version = /data-v="([0-9a-f]{16})"/.exec(html)![1]!;
-    expect((await open(key, key, "?have=" + version)).status).toBe(204);
-    for (const [given, saved] of [["wrongwrongwrongwrong", key], [key, "another1234567890"], [key, undefined], ["short", "short"]] as const) expect((await open(given, saved)).status).toBe(404);
-    const data = await share(key, get("/desk/s/" + key + "/news.json"), {...secret(), DESK: env.DESK, DESK_SHARE: key} as Env, at, true), read = await data.json() as {news: {title: string; summary: string; time: string; sources: number; articles: {url: string; original_title: string}[]}[]};
+    const version = /data-v="([0-9a-f]{16})"/.exec(html)![1]!, asked = vi.spyOn(env.DESK, "getByName");
+    expect((await open(get("/desk/?have=" + version), e, false, at)).status).toBe(204);
+    expect(await (await open(get("/desk/?d=乱写&x=1"), e, false, at)).text()).toBe(html);
+    expect(asked).not.toHaveBeenCalled();
+    const data = await open(get("/desk/news.json"), e, true, at), read = await data.json() as {news: {summary: string}[]};
     expect(data.headers.get("Content-Type")).toContain("application/json");
     expect(read.news).toHaveLength(1);
     expect(read.news[0]).toMatchObject({title: "译：Bank opens today", time: "2026-12-28T11:30:00+08:00", sources: 1, articles: [{url: "https://j.com/1", original_title: "Bank opens today"}]});
     expect(read.news[0]!.summary.length).toBeLessThan(145);
-    expect((await share("wrongwrongwrongwrong", get("/"), {...secret(), DESK: env.DESK, DESK_SHARE: key} as Env, at, true)).status).toBe(404);
-    const plainJson = await worker.fetch!(get("/desk/s/" + key + "/news.json") as never, {...secret(), DESK: env.DESK, DESK_SHARE: key} as never);
-    expect(plainJson.headers.get("Content-Type")).toContain("application/json");
-    const routed = await worker.fetch!(get("/desk/s/" + key) as never, {...secret(), DESK: env.DESK, DESK_SHARE: key} as never);
-    expect(routed.status).toBe(200);
+    for (const [path, to] of [["/desk/s/abc123", "/desk/"], ["/desk/s/abc123/news.json", "/desk/news.json"]]) {
+      const moved = await worker.fetch!(get(path!) as never, e as never);
+      expect([moved.status, new URL(moved.headers.get("Location")!).pathname]).toEqual([308, to]);
+    }
+    expect((await worker.fetch!(get("/desk/") as never, e as never)).status).toBe(200);
+    expect((await worker.fetch!(get("/desk/full/") as never, e as never)).status).toBe(401);
   });
 
   it("大额数字由程序换算成中文", () => {
