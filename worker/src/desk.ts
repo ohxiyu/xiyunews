@@ -178,18 +178,19 @@ export async function desk(request: Request, env: Env, now = Date.now()): Promis
   };
   let last = "";
   const list = events.map(event => {
-    const date = clock(event[0]!.at).slice(0, 10), mark = !day && last && date !== last ? `<li class="date">${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日，${week(date)}</li>` : "";
+    const date = clock(event[0]!.at).slice(0, 10), mark = !day && last && date !== last ? `<li class="head">${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日，${week(date)}</li>` : "";
     last = date;
     return mark + row(event);
   }).join("");
   const bad = status.filter(s => s.error), checked = Math.max(0, ...status.map(s => s.checked));
-  const body = `<section class="desk"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${[...count].sort((a, b) => b[1] - a[1]).map(([name, n]) => `<option value="${esc(name)}">${label(name)} ${n}</option>`).join("")}</select><label><input type="checkbox">多家报道在前</label></form>
-<button type="button" class="fresh" hidden></button><nav aria-label="日期">${[`<a href="/desk/"${day ? "" : ' aria-current="page"'}>24 小时</a>`, ...days.map(d => `<a href="/desk/?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)}</a>`)].join("")}</nav></header>
-<div class="watch" role="toolbar" aria-label="关注"></div>
-<div class="split"><div><ol>${list}</ol>
-<p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
-<aside class="reader" aria-label="全文" tabindex="-1"></aside></div>
-<p class="state"><span class="live"></span>${checked ? `${clock(checked).slice(11, 16)} 抓取，每半小时一遍。${waiting ? `还有 ${waiting} 条${down === SPENT ? "等着翻译，今天的免费额度用完了，早上 8 点继续" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}${status.length - bad.length} 个来源正常` : "还没有开始抓取"}${bad.length ? `，${bad.length} 个抓取失败：${bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、")}` : ""}。机器翻译，以原文为准。<span class="keys">键盘：J K 上下，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</span></p></section>`;
+  const names = [...count].sort((a, b) => b[1] - a[1]), failures = bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、");
+  // 屏幕够宽时三栏：左边分类，中间列表，右边全文；窄屏依次往下排
+  const body = `<section class="desk"><div class="side"><h1>原始新闻</h1><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${names.map(([name, n]) => `<option value="${esc(name)}" data-count="${n}">${label(name)}</option>`).join("")}</select></form>
+<div class="watch" role="toolbar" aria-label="分类"></div><h3>日期</h3><nav aria-label="日期"><a href="/desk/"${day ? "" : ' aria-current="page"'}>近 24 小时</a>${days.map(d => `<a href="/desk/?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)} <i>${week(d)}</i></a>`).join("")}</nav><h3>来源</h3><div class="from" role="toolbar" aria-label="来源"></div></div>
+<div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button></header>
+<ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
+<aside class="reader" aria-label="全文"></aside>
+<div class="state"><p><span class="live"></span>${checked ? `${clock(checked).slice(11, 16)} 抓取。${waiting ? `还有 ${waiting} 条${down === SPENT ? "等着翻译，今天的免费额度用完了，早上 8 点继续" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p><details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details><details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 清除</details></div></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
   if (query.get("have") === version) return new Response(null, {status: 204, headers});

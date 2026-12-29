@@ -17,7 +17,7 @@
 
 ## 原始新闻面板
 
-[xiyu.news/desk/](https://xiyu.news/desk/) 只给站长看，要密码，用户名随便填。Cloudflare 每半小时把 `daily/config.json` 里的来源轮一遍，不筛选，全部列出，几家报道同一件事时并成一行。标题和正文用 Cloudflare 自带的模型译成中文，每条可以一键复制，打开着会每分钟自动更新。宽屏时左边列表、右边全文，关注的分组存在浏览器里。来源给了全文就译全文（最长 4000 个英文字符），只给摘要的就只有摘要。每天的免费翻译额度快用完时会停下，早上 8 点继续，不产生费用。只保留七天，内容存在 Cloudflare，不进这个公开仓库。代码在 `worker/src/desk.ts`、`feed.ts`、`translate.ts` 和 `group.ts`。
+[xiyu.news/desk/](https://xiyu.news/desk/) 只给站长看，要密码，用户名随便填。Cloudflare 每半小时把 `daily/config.json` 里的来源轮一遍，不筛选，全部列出，几家报道同一件事时并成一行。标题和正文用 Cloudflare 自带的模型译成中文，每条可以一键复制，打开着会每分钟自动更新。宽屏时三栏：左边分类，中间列表（几家都在报的热点在最前面），右边全文。关注的分组存在浏览器里。来源给了全文就译全文（最长 4000 个英文字符），只给摘要的就只有摘要。每天的免费翻译额度快用完时会停下，早上 8 点继续，不产生费用。只保留七天，内容存在 Cloudflare，不进这个公开仓库。代码在 `worker/src/desk.ts`、`feed.ts`、`translate.ts` 和 `group.ts`。
 
 ## 目录
 
