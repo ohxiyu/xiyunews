@@ -21,8 +21,8 @@ export default {
     }
     if (path === "/desk") return Response.redirect(new URL("/desk/", request.url).href, 308);
     if (path === "/desk/" || path === "/desk.html") return desk(request, env);
-    const shared = /^\/desk\/s\/([\w-]+)\/?$/.exec(path);
-    if (shared) return share(shared[1]!, request, env);
+    const shared = /^\/desk\/s\/([\w-]+)(\/news\.json|\/?)$/.exec(path);
+    if (shared) return share(shared[1]!, request, env, Date.now(), shared[2] === "/news.json");
     return site(request, env);
   },
   async scheduled(controller, env, context): Promise<void> {
