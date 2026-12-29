@@ -47,7 +47,7 @@
 | `SILICONFLOW_API_KEY` | GitHub Secrets | 写稿 |
 | `X_CONSUMER_KEY`、`X_CONSUMER_SECRET`、`X_ACCESS_TOKEN`、`X_ACCESS_SECRET` | GitHub Secrets | 发推 |
 | `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` | GitHub Secrets | 发布 |
-| `DESK_SHARE` | Cloudflare Worker `xiyunews` | 面板分享链接 `/desk/s/这串字符` 的字符，至少 16 位字母或数字。别人点开只看得到标题和摘要。换掉它旧链接就失效，删掉就不能分享 |
+| `DESK_SHARE` | Cloudflare Worker `xiyunews` | 面板分享链接 `/desk/s/这串字符` 的字符，至少 16 位字母或数字。别人点开只看得到标题和摘要；后面加 `/news.json` 是给程序读的数据版。换掉它旧链接就失效，删掉就不能分享 |
 | `DESK_PASSWORD` | Cloudflare Worker `xiyunews` | 原始新闻面板的密码。没设置时面板打不开 |
 | `GITHUB_DISPATCH_TOKEN` | Cloudflare Worker `xiyunews` | 准点触发。会到期，只需这个仓库的 Actions 读写和 Contents 只读权限 |
 

@@ -37,7 +37,7 @@ export type Stats = {items: number; waiting: number; longer: number; pages: numb
 const known = (status: Status) => SOURCES.some(source => source.name === status.name);
 const SPENT = "今天的免费额度用完了";
 
-type Page = {body: Uint8Array; version: string};
+type Page = {body: Uint8Array; version: string; json: string};
 
 export class Desk extends DurableObject<Env> {
   private sql = this.ctx.storage.sql;
@@ -216,7 +216,7 @@ export class Desk extends DurableObject<Env> {
   private trouble(): Trouble { return this.ctx.storage.kv.get<Trouble>("translate") ?? {error: "", down: ""}; }
 
   /** 归类和排版很费计算，免费版的网页请求只有 10 毫秒，所以放在这里做，做好了存着 */
-  async page(asked: string | null, have: string | null, now: number, guest = false): Promise<Response> {
+  async page(asked: string | null, have: string | null, now: number, guest = false, json = false): Promise<Response> {
     const day = lastDays(now).find(d => d === asked), key = `${Math.floor(now / 600_000)} ${day ?? "now"}${guest ? " guest" : ""}`;
     for (const old of this.pages.keys()) if (old.split(" ")[0] !== key.split(" ")[0]) this.pages.delete(old);
     let page = this.pages.get(key);
@@ -225,7 +225,8 @@ export class Desk extends DurableObject<Env> {
       this.pages.set(key, page);
       page.catch(() => this.pages.delete(key));
     }
-    const {body, version} = await page;
+    const {body, version, json: data} = await page;
+    if (json) return new Response(data, {headers: {...HEADERS, "Content-Type": "application/json; charset=utf-8"}});
     return have === version ? new Response(null, {status: 204, headers: HEADERS}) : new Response(body, {headers: HEADERS});
   }
 
@@ -250,6 +251,7 @@ const spaced = (text: string) => text.length / text.split("\n").length > 40 ? te
 const figures = (html: string) => html.replace(/(?:[$€£]\s?\d[\d,.]*|\d[\d,.]*\s?(?:万亿|亿|万|美元|%|(?:BTC|ETH|SOL|XRP)\b|枚))(?:\s?(?:万亿|亿|万))?(?:\s?(?:美元|欧元|英镑|港元|韩元|枚))?/g, "<b>$&</b>");
 const esc = (text: string) => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const clock = (at: number) => new Date(at + 8 * 3600_000).toISOString(); // 北京时间
+const stamp = (at: number) => `${clock(at).slice(0, 10)}T${clock(at).slice(11, 16)}:00+08:00`;
 const lastDays = (now: number) => Array.from({length: 7}, (_, i) => clock(now - i * 86400_000).slice(0, 10));
 const start = (day: string) => Date.parse(day + "T00:00:00+08:00");
 const short = (day: string) => `${Number(day.slice(5, 7))}.${Number(day.slice(8))}`;
@@ -268,14 +270,14 @@ async function allowed(request: Request, password: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
-/** 分享链接：/desk/s/ 后面那串字符对上了就能看，只有标题和摘要。换掉 DESK_SHARE，旧链接就失效。 */
-export async function share(given: string, request: Request, env: Env, now = Date.now()): Promise<Response> {
+/** 分享链接：/desk/s/ 后面那串字符对上了就能看，只有标题和摘要；后面再加 /news.json 是同样内容的数据版，给程序读。换掉 DESK_SHARE，旧链接就失效。 */
+export async function share(given: string, request: Request, env: Env, now = Date.now(), json = false): Promise<Response> {
   const key = env.DESK_SHARE?.trim() ?? "", digest = (value: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   const [a, b] = await Promise.all([digest(given), digest(key)]);
   // 太短的容易被猜中，当作没设置
   if (!/^[\w-]{16,}$/.test(key) || !crypto.subtle.timingSafeEqual(a, b)) return new Response("这个链接已经失效。", {status: 404, headers: HEADERS});
   const query = new URL(request.url).searchParams;
-  return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now, true);
+  return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now, true, json);
 }
 
 const HEADERS = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "Content-Type": "text/html; charset=utf-8",
@@ -335,5 +337,15 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();
-  return {version, body: new TextEncoder().encode(shell.replace("<!--desk-->", () => body.replace("<section ", `<section data-v="${version}" `)))};
+  // 给别人的程序读的数据版，内容和分享页一样多
+  const json = guest ? JSON.stringify({
+    about: "xiyu.news 面板分享版。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，不加是近 24 小时。每半小时更新一轮，不必读得更勤。",
+    updated_at: checked ? stamp(checked) : null, range: day ?? "近 24 小时", dates: days,
+    news: events.map(event => {
+      const [main] = [...event].sort((a, b) => whole(b).length - whole(a).length) as [Row];
+      return {time: stamp(event[0]!.at), title: main.zh_title || main.title, summary: text(main), sources: new Set(event.map(item => item.source)).size,
+        articles: event.map(item => ({source: LABEL[item.source] ?? item.source, url: item.url, time: stamp(item.at), original_title: item.title}))};
+    }),
+  }) : "";
+  return {version, json, body: new TextEncoder().encode(shell.replace("<!--desk-->", () => body.replace("<section ", `<section data-v="${version}" `)))};
 }
