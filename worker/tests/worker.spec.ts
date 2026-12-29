@@ -212,11 +212,13 @@ describe("原始新闻面板", () => {
     expect(await page(time)).toContain("接口暂时出错");
     const run = ai();
     stub = await use(run, false);
-    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2026-12-28", neurons: 9000}); });
+    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2026-12-28", neurons: 9700}); });
     await round(stub, time += 600_000);
     expect(run).not.toHaveBeenCalled();
-    expect(await page(time)).toContain("免费额度用完了，早上 8 点继续");
-    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2000-01-01", neurons: 9000}); });
+    const spent = await page(time);
+    expect(spent).toContain("还有 1 条先显示英文，今天的免费额度用完了，早上 8 点继续翻译");
+    expect(spent).toContain("<h3>One</h3>");
+    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2000-01-01", neurons: 9700}); });
     await round(stub, time + 1800_000);
     expect(run).toHaveBeenCalledTimes(1);
     expect(await stats(stub)).toMatchObject({waiting: 0, down: "", neurons: 9});
@@ -309,7 +311,7 @@ describe("原始新闻面板", () => {
     for (let i = 0; i < 3; i++) await round(stub, time += 600_000);
     expect(asked).toEqual([]);
     expect(await stats(stub)).toMatchObject({waiting: 0, longer: 1, down: ""});
-    expect(await page(time)).toContain("今天的全文额度用完了，先看开头");
+    expect(await page(time)).toContain("今天的额度先留给新消息，全文稍后补");
   });
 
   it("来源嫌太频繁就歇两小时", async () => {

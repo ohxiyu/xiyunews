@@ -17,7 +17,7 @@
 
 ## 原始新闻面板
 
-[xiyu.news/desk/](https://xiyu.news/desk/) 只给站长看，要密码，用户名随便填。Cloudflare 每半小时把 `daily/config.json` 里的来源，加上只进面板的 `worker/desk-sources.json`，轮一遍，不筛选，全部列出，几家报道同一件事时并成一行。标题和正文用 Cloudflare 自带的模型译成中文，每条可以一键复制，打开着会每分钟自动更新。宽屏时三栏：左边分类，中间列表（几家都在报的热点在最前面），右边全文。关注的分组存在浏览器里。新消息先译标题和开头，再译全文（最长 4000 个英文字符）。来源只给摘要时去原网页取，网站规则不允许、要付费或拒绝访问的不取。只用免费额度：每天翻译用到 8000 Neurons 不再译全文，用到 9000 全停，早上 8 点继续。只保留七天，内容存在 Cloudflare，不进这个公开仓库。代码在 `worker/src/desk.ts`、`feed.ts`、`page.ts`、`translate.ts` 和 `group.ts`。
+[xiyu.news/desk/](https://xiyu.news/desk/) 只给站长看，要密码，用户名随便填。Cloudflare 每半小时把 `daily/config.json` 里的来源，加上只进面板的 `worker/desk-sources.json`，轮一遍，不筛选，全部列出，几家报道同一件事时并成一行。标题和正文用 Cloudflare 自带的模型译成中文，每条可以一键复制，打开着会每分钟自动更新。宽屏时三栏：左边分类，中间列表（几家都在报的热点在最前面），右边全文。关注的分组存在浏览器里。新消息先译标题和开头，再译全文（最长 4000 个英文字符）。来源只给摘要时去原网页取，网站规则不允许、要付费或拒绝访问的不取。只用免费额度：先按剩下的小时数给新消息的标题和开头留够，余下的才译全文；用到 9700 Neurons 就停，新消息先显示英文，早上 8 点继续。只保留七天，内容存在 Cloudflare，不进这个公开仓库。代码在 `worker/src/desk.ts`、`feed.ts`、`page.ts`、`translate.ts` 和 `group.ts`。
 
 ## 目录
 
