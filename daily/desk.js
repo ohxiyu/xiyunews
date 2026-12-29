@@ -96,7 +96,7 @@ const show = (li, glance) => {
   moves.append(make("button", "上一条", {type: "button", className: "back"}), make("button", "下一条", {type: "button", className: "next-one"}));
   bar.append(make("a", "打开原文", {href: main.querySelector("a").href, target: "_blank", rel: "noopener noreferrer"}), make("button", "复制", {type: "button", className: "copy"}), moves);
   head.append(...li.querySelector("strong").cloneNode(true).childNodes);
-  reader.replaceChildren(bar, head, make("p", `${main.querySelector("a").textContent.replace(" 原文", "")}，${li.dataset.hot > 1 ? `${li.dataset.hot} 家在报，最早 ` : ""}${li.querySelector("time").textContent}（${ago(li.dataset.at)}）`), main);
+  reader.replaceChildren(bar, head, make("p", `${main.querySelector("a").textContent.replace(" 原文", "")}，${li.dataset.hot > 1 ? `${li.dataset.hot} 家在报，最早 ` : ""}${li.querySelector("time").textContent}（${ago(li.dataset.at)}）${main.querySelector("em").textContent && "，" + main.querySelector("em").textContent}`), main);
   if (!main.querySelector("p")) reader.append(make("p", "这个来源只给了标题，点“打开原文”看全文。"));
   if (others.length) reader.append(make("h4", "其他报道"));
   for (const other of others) {

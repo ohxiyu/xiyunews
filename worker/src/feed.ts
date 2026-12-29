@@ -6,7 +6,7 @@ const unescape = (text: string) => text.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+
   return code ? (code <= 0x10ffff ? String.fromCodePoint(code) : "") : NAMED[String(name).toLowerCase()] ?? all;
 });
 /** 去掉标签和转义，按原文分段。摘要常常转义两层，所以去两遍。 */
-const paragraphs = (text: string): string[] => {
+export const paragraphs = (text: string): string[] => {
   let out = text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
   for (let i = 0; i < 2; i++) out = unescape(out.replace(/<(?:script|style)\b[\s\S]*?<\/(?:script|style)\b[^>]*>/gi, " ").replace(/<br\s*\/?>|<\/(?:p|li|h\d|div|blockquote|tr|figcaption)\s*>/gi, "\u0001").replace(/<\/?[a-z!][^>]*>/gi, " "));
   return out.split("\u0001").map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -30,12 +30,15 @@ const web = (value: string, base: string) => {
 const ENDING = /\s*(?:The post .{0,300}? (?:first )?appeared first on .*|This post .{0,300}? first appeared on .*|Read the full story (?:on|at) .*|Read more.{0,20}|\[…\]|\[\.\.\.\])$/i;
 /** 来源给多少就取多少，去掉套话。太长的取到 4000 字符，在句子结尾处截断。 */
 const LONGEST = 4000;
-const story = (lines: string[]) => {
+export const shorten = (whole: string, limit: number) => {
+  if (whole.length <= limit) return whole;
+  const cut = whole.slice(0, limit), end = Math.max(...[...cut.matchAll(/[.!?。]["”’)]?(?=\s)/g)].map(m => m.index + m[0].length), 0);
+  return (end > limit / 2 ? cut.slice(0, end) : cut.slice(0, cut.lastIndexOf(" "))) + " …";
+};
+export const story = (lines: string[]) => {
   const whole = lines.map(line => line.replace(ENDING, "").trim()).filter(Boolean).join("\n");
   if (!/\p{L}/u.test(whole)) return ""; // 只有省略号之类
-  if (whole.length <= LONGEST) return whole;
-  const cut = whole.slice(0, LONGEST), end = Math.max(...[...cut.matchAll(/[.!?。]["”’)]?(?=\s)/g)].map(m => m.index + m[0].length), 0);
-  return (end > LONGEST / 2 ? cut.slice(0, end) : cut.slice(0, cut.lastIndexOf(" "))) + " …";
+  return shorten(whole, LONGEST);
 };
 /** 有的来源同时给摘要和全文，取长的那份 */
 const fullest = (block: string) => ["description", "summary", "content:encoded", "content"].map(name => story(paragraphs(tag(block, name).slice(0, 40_000)))).reduce((a, b) => b.length > a.length ? b : a);
