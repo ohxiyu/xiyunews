@@ -4,6 +4,7 @@ import {desk, type Desk} from "../src/desk";
 import worker from "../src/index";
 import {daily} from "../src/schedule";
 import {group} from "../src/group";
+import {article, permitted} from "../src/page";
 import {amounts} from "../src/translate";
 import {site, wantsMarkdown} from "../src/site";
 
@@ -129,7 +130,7 @@ describe("原始新闻面板", () => {
     const stub = env.DESK.getByName("main");
     await runInDurableObject(stub, (desk, state) => {
       (desk as unknown as {env: Env}).env = {...secret(), AI: {run}} as unknown as Env;
-      if (fresh) { state.storage.sql.exec("DELETE FROM items"); state.storage.kv.delete("spent"); (desk as unknown as {pages: Map<string, unknown>}).pages.clear(); }
+      if (fresh) { state.storage.sql.exec("DELETE FROM items"); state.storage.kv.delete("spent"); state.storage.kv.delete("shut"); state.storage.sql.exec("DELETE FROM sources"); (desk as unknown as {pages: Map<string, unknown>}).pages.clear(); }
     });
     return stub;
   };
@@ -139,6 +140,7 @@ describe("原始新闻面板", () => {
     while (await runDurableObjectAlarm(stub)) batches++;
     return batches;
   };
+  const stats = (stub: DurableObjectStub<Desk>) => runInDurableObject(stub, desk => { (desk as unknown as {counted: unknown}).counted = undefined; return desk.stats(); });
   const page = async (at: number) => (await desk(get("/desk/", login("长 password")), {...secret(), DESK: env.DESK} as Env, at)).text();
 
   it("没有密码、密码不对或还没设置时，一条都看不到", async () => {
@@ -165,8 +167,9 @@ describe("原始新闻面板", () => {
     }));
     const stub = await use(ai());
     for (let i = 0; i < 6; i++) await round(stub, now + i * 600_000);
-    expect(new Set(asked).size).toBeGreaterThan(25);
-    expect(asked.length).toBe(new Set(asked).size * 2);
+    const feeds = asked.filter(url => !url.startsWith("https://a.com/"));
+    expect(new Set(feeds).size).toBeGreaterThan(35);
+    expect(feeds.length).toBe(new Set(feeds).size * 2);
     vi.unstubAllGlobals();
     const response = await desk(get("/desk/", login("长 password")), {...secret(), DESK: env.DESK} as Env, now + 3000_000);
     const html = await response.text();
@@ -193,10 +196,10 @@ describe("原始新闻面板", () => {
     let html = await page(time);
     expect(html).not.toContain("b.com/1");
     expect(html).toContain("还有 1 条正在翻译");
-    expect(await stub.stats()).toMatchObject({items: 1, waiting: 1, error: "译文漏了数字 1.62亿美元"});
+    expect(await stats(stub)).toMatchObject({items: 1, waiting: 1, error: "译文漏了数字 1.62亿美元"});
     for (let i = 0; i < 3; i++) await round(stub, time += 600_000);
     expect(run).toHaveBeenCalledTimes(1 + 3 * 2);
-    expect(await stub.stats()).toMatchObject({waiting: 0, untranslated: 0});
+    expect(await stats(stub)).toMatchObject({waiting: 0, untranslated: 0});
     expect(await page(time)).toContain("译文可能漏了 1.62亿美元，请核对原文");
   });
 
@@ -205,18 +208,18 @@ describe("原始新闻面板", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("One", "https://c.com/1", "Mon, 28 Dec 2026 03:30:00 GMT") : ""))));
     let stub = await use(vi.fn(async () => { throw new Error("3040: capacity"); }));
     for (let i = 0; i < 9; i++) await round(stub, time += 600_000);
-    expect(await stub.stats()).toMatchObject({waiting: 1, untranslated: 0, down: "3040: capacity"});
+    expect(await stats(stub)).toMatchObject({waiting: 1, untranslated: 0, down: "3040: capacity"});
     expect(await page(time)).toContain("接口暂时出错");
     const run = ai();
     stub = await use(run, false);
-    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: new Date().toISOString().slice(0, 10), neurons: 9000}); });
+    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2026-12-28", neurons: 9000}); });
     await round(stub, time += 600_000);
     expect(run).not.toHaveBeenCalled();
     expect(await page(time)).toContain("免费额度用完了，早上 8 点继续");
     await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2000-01-01", neurons: 9000}); });
     await round(stub, time + 1800_000);
     expect(run).toHaveBeenCalledTimes(1);
-    expect(await stub.stats()).toMatchObject({waiting: 0, down: "", neurons: 9});
+    expect(await stats(stub)).toMatchObject({waiting: 0, down: "", neurons: 9});
   });
 
   it("条数多时分批接着翻译，每批不超过一次运行的请求上限；只有名字的标题可以保留原文", async () => {
@@ -225,9 +228,9 @@ describe("原始新闻面板", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? many : ""))));
     const run = ai(title => title.startsWith("Rage") ? title : `译：${title}`), stub = await use(run), batches = [];
     for (let i = 0; i < 3; i++) batches.push(await round(stub, time += 600_000));
-    expect(batches.sort()).toEqual([0, 0, 2]);
+    expect(batches.sort()).toEqual([0, 0, 9]);
     expect(run).toHaveBeenCalledTimes(70);
-    expect(await stub.stats()).toMatchObject({items: 70, waiting: 0, untranslated: 0, error: "", down: ""});
+    expect(await stats(stub)).toMatchObject({items: 70, waiting: 0, untranslated: 0, error: "", down: ""});
   });
 
   it("标题和正文被并成一段时，重试改成分开译", async () => {
@@ -243,7 +246,7 @@ describe("原始新闻面板", () => {
     const run = ai((title, text) => title + "\n" + text), stub = await use(run);
     for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
     expect(run).toHaveBeenCalledTimes(1 + 5 * 2);
-    expect(await stub.stats()).toMatchObject({waiting: 0, untranslated: 1});
+    expect(await stats(stub)).toMatchObject({waiting: 0, untranslated: 1});
     const html = await page(now + 1200_000);
     expect(html).toContain("<h3>Fund raises new money</h3><p>Led by A</p>");
     expect(html).toContain("未能翻译");
@@ -259,13 +262,62 @@ describe("原始新闻面板", () => {
     full = `<content:encoded><![CDATA[<p>${para}</p><p>Second part of the story.</p>]]></content:encoded>`;
     stub = await use(vi.fn(async () => { throw new Error("3040: capacity"); }), false);
     for (let i = 3; i < 6; i++) await round(stub, now + i * 600_000);
-    expect(await stub.stats()).toMatchObject({waiting: 0, longer: 1});
+    expect(await stats(stub)).toMatchObject({waiting: 0, longer: 1});
     expect(await page(now + 3000_000)).toContain("<p>译：The bank opens today</p>");
     stub = await use(ai(zh), false);
     for (let i = 6; i < 9; i++) await round(stub, now + i * 600_000);
-    expect(await stub.stats()).toMatchObject({waiting: 0, longer: 0});
+    expect(await stats(stub)).toMatchObject({waiting: 0, longer: 0});
     const html = await page(now + 4800_000);
     expect(html).toContain(`<p>译：${para}\n\n译：Second part of the story.</p>`);
+  });
+
+  const body = Array.from({length: 12}, (_, i) => `<p>Paragraph ${i} says the exchange opens its doors to customers in Vietnam next week.</p>`).join("");
+  const web = (inside: string) => `<html><nav><p>Menu that is long enough to look like a paragraph of text.</p></nav><article><h1>T</h1>${inside}<h2>Related news</h2><p>Another story that should never be shown to anyone here.</p></article></html>`;
+
+  it("原网页：只要正文，不要导航、推荐、付费和对不上标题的页面；遵守 robots.txt", () => {
+    const text = article(web("<p>3:12 AM · 2 min read</p>" + body + "<p>Subscribe to our newsletter for more.</p>"), "Exchange opens doors to Vietnam customers");
+    expect(text.split("\n")).toHaveLength(12);
+    expect(text).not.toMatch(/Menu|Another story|min read|newsletter/);
+    expect(article(web(body), "Bitcoin miners report quarterly earnings decline")).toBe("");
+    expect(article('<script type="application/ld+json">{"isAccessibleForFree":"False"}</script>' + web(body), "Exchange opens doors to Vietnam customers")).toBe("");
+    const robots = "User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nDisallow: /news\nAllow: /news/open\nDisallow: /*?s=";
+    expect(["/", "/news/1", "/news/open/1", "/a?s=1"].map(path => permitted(robots, path))).toEqual([true, false, true, false]);
+  });
+
+  it("只给摘要的去原网页取全文，几家都在报的先译；被拒绝就不再问；全文额度用完只译摘要", async () => {
+    let time = now, feed = item("Exchange opens doors to Vietnam customers", "https://ok.com/1", "Mon, 28 Dec 2026 03:30:00 GMT", "Short one") + item("Alpha opens", "https://no.com/1", "Mon, 28 Dec 2026 03:31:00 GMT", "Short two") + item("Beta closes", "https://no.com/2", "Mon, 28 Dec 2026 03:32:00 GMT", "Short three") + item("Gamma", "https://ban.com/x", "Mon, 28 Dec 2026 03:33:00 GMT", "Short four");
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (/^(?:ok|no|ban)\.com$/.test(url.host)) asked.push(url.host + url.pathname);
+      if (url.pathname === "/robots.txt") return new Response(url.host === "ban.com" ? "User-agent: *\nDisallow: /" : "", {status: url.host === "no.com" ? 404 : 200});
+      if (url.host === "ok.com") return new Response(web(body));
+      if (url.host === "no.com") return new Response("no", {status: 403});
+      return new Response(rss(url.host === "www.theblock.co" ? feed : ""));
+    }));
+    const run = ai((title, text) => `译：${title}\n\n${text.split("\n").map(x => "译：" + x).join("\n")}`), stub = await use(run);
+    for (let i = 0; i < 3; i++) await round(stub, time += 600_000);
+    expect(asked.filter(url => !url.endsWith("robots.txt")).sort()).toEqual(["no.com/2", "ok.com/1"]);
+    expect(await stats(stub)).toMatchObject({waiting: 0, longer: 0, pages: 0, shut: ["no.com"]});
+    const html = await page(time);
+    expect(html).toContain("译：Paragraph 11 says");
+    expect(html).toContain("<em>来源只给了摘要</em>");
+    // 全文额度用完：新消息照样译标题和开头，不再去取原网页
+    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2026-12-28", neurons: 8000}); });
+    feed = item("Delta grows", "https://ok.com/2", "Mon, 28 Dec 2026 03:40:00 GMT", "The bank said it will open to customers next week. ".repeat(20));
+    asked.length = 0;
+    for (let i = 0; i < 3; i++) await round(stub, time += 600_000);
+    expect(asked).toEqual([]);
+    expect(await stats(stub)).toMatchObject({waiting: 0, longer: 1, down: ""});
+    expect(await page(time)).toContain("今天的全文额度用完了，先看开头");
+  });
+
+  it("来源嫌太频繁就歇两小时", async () => {
+    let time = now, asked = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => { if (String(input).includes("cryptoslate.com")) { asked++; return new Response("", {status: 429}); } return new Response(rss("")); }));
+    const stub = await use(ai());
+    for (let i = 0; i < 18; i++) await stub.collect(time += 600_000); // 三小时，平时会问六次
+    expect(asked).toBe(2);
   });
 
   it("大额数字由程序换算成中文", () => {

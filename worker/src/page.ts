@@ -4,7 +4,20 @@ import {paragraphs, story} from "./feed";
 const SKIP = /<(script|style|noscript|template|svg|nav|aside|footer|form|figure|button|select|iframe)\b[\s\S]*?<\/\1\s*>/gi;
 // 从这类小标题往后是推荐和声明，不要了
 const END = /^(?:related|read more|read next|recommended|more from|more on|you may also|you might also|most read|latest news|trending|share this|about the author|disclaimer|disclosure|tags?|comments?|sign up|subscribe|newsletter|join (?:our|the)|follow us|keep reading|up next|also read)\b/i;
-const NOISE = /^(?:advertisement|sponsored|image|photo|source|credit|by |updated|published|posted|share|copy link|listen|follow|cookie|©|all rights)|(?:sign up|subscribe) (?:to|for) (?:our|the)|newsletter|cookie(?:s| policy)|terms of (?:use|service)|privacy policy|all rights reserved|google news|not (?:financial|investment) advice|for informational purposes/i;
+const NOISE = /^(?:advertisement|sponsored|image|photo|source|credit|by |updated|published|posted|share|copy link|listen|follow|cookie|©|all rights)|(?:sign up|subscribe) (?:to|for) (?:our|the)|newsletter|cookie(?:s| policy)|terms of (?:use|service)|privacy policy|\d+ min read|start every day with|join the professionals|last reviewed or updated|official websites? (?:of|use)|secure \.gov websites|uses akismet|all rights reserved|google news|not (?:financial|investment) advice|for informational purposes/i;
+
+/** robots.txt 允不允许：看对所有程序的规则，写得最具体的那条说了算 */
+export function permitted(robots: string, path: string): boolean {
+  let mine = false, ruled = false, best = -1, open = true;
+  for (const line of robots.split(/\r?\n/)) {
+    const [, key = "", value = ""] = /^\s*([\w-]+)\s*:\s*([^#]*)/.exec(line) ?? [], rule = value.trim();
+    if (/^user-agent$/i.test(key)) { if (ruled) mine = false; ruled = false; mine ||= rule === "*"; continue; }
+    if (key) ruled = true;
+    if (!mine || !rule || !/^(?:dis)?allow$/i.test(key) || rule.length <= best) continue;
+    if (new RegExp("^" + rule.replace(/[.+?^{}()|[\]\\]/g, "\\$&").replace(/\*+/g, ".*?")).test(path)) best = rule.length, open = /^allow$/i.test(key);
+  }
+  return open;
+}
 
 const jsonLd = (html: string): unknown[] => [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script\s*>/gi)].flatMap(m => {
   try {
