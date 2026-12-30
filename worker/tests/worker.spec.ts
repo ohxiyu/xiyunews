@@ -130,7 +130,7 @@ describe("xiyuNews Desk", () => {
     const stub = env.DESK.getByName("main");
     await runInDurableObject(stub, (desk, state) => {
       (desk as unknown as {env: Env}).env = {...secret(), AI: {run}} as unknown as Env;
-      if (fresh) { state.storage.sql.exec("DELETE FROM items"); state.storage.kv.delete("spent"); state.storage.kv.delete("shut"); state.storage.sql.exec("DELETE FROM sources"); (desk as unknown as {pages: Map<string, unknown>}).pages.clear(); }
+      if (fresh) { state.storage.sql.exec("DELETE FROM items"); for (const key of ["spent", "shut", "total", "trimmed"]) state.storage.kv.delete(key); state.storage.sql.exec("INSERT INTO search (search) VALUES ('delete-all')"); state.storage.sql.exec("DELETE FROM sources"); (desk as unknown as {pages: Map<string, unknown>}).pages.clear(); }
     });
     return stub;
   };
@@ -446,6 +446,47 @@ describe("xiyuNews Desk", () => {
     expect(await count()).toBe(1);
     await stub.collect(now + 1800_000);
     expect(await count()).toBe(0);
+  });
+
+  it("旧新闻一直留着，全文留 30 天；能搜到历史，中英文都行；读取量不随存量变大", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("Regulator approves new rules", "https://n.com/1", "Mon, 28 Dec 2026 03:30:00 GMT", "Fresh") : ""))));
+    const stub = await use(ai()), day = 86400_000, e = {...secret(), DESK: env.DESK} as Env, long = "很长的正文。".repeat(200);
+    await runInDurableObject(stub, (_, state) => {
+      for (let i = 0; i < 3000; i++) state.storage.sql.exec("INSERT INTO items (url, source, title, excerpt, at, seen, zh_title, zh_text, page) VALUES (?, 'The Block', ?, ?, ?, ?, ?, ?, 1)", "https://n.com/old" + i, `Old story ${i}`, "x".repeat(900), now - 200 * day + i * 5400_000, now - 200 * day, i === 7 ? "监管机构批准 Kraken 牌照" : `旧闻 ${i}`, long);
+    });
+    let read = 0;
+    const measure = async (work: () => Promise<unknown>) => {
+      const cursors: {rowsRead: number}[] = [];
+      await runInDurableObject(stub, (desk, state) => { (desk as unknown as {sql: unknown}).sql = {databaseSize: state.storage.sql.databaseSize, exec: (...args: [string]) => { const cursor = state.storage.sql.exec(...args); cursors.push(cursor); return cursor; }}; });
+      await work();
+      return read = cursors.reduce((sum, cursor) => sum + cursor.rowsRead, 0);
+    };
+    for (let i = 0; i < 6; i++) await round(stub, now + i * 600_000);
+    expect(await stats(stub)).toMatchObject({items: 3001, waiting: 0});
+    await runInDurableObject(stub, (_, state) => {
+      expect(state.storage.sql.exec<{n: number}>("SELECT count(*) AS n FROM items WHERE length(zh_text) > 210 AND at < ?", now - 30 * day).one().n).toBe(0);
+      expect(state.storage.sql.exec<{n: number}>("SELECT count(*) AS n FROM items WHERE length(zh_text) > 210").one().n).toBeGreaterThan(100);
+    });
+    const at = now + 3600_000, find = async (q: string) => (await (await open(get("/desk/news.json?q=" + encodeURIComponent(q)), e, "json", at)).json() as {news: {title: string}[]}).news.map(n => n.title);
+    expect(await find("监管机构")).toEqual(["监管机构批准 Kraken 牌照"]);
+    expect(await find("krak 批准")).toEqual(["监管机构批准 Kraken 牌照"]);
+    expect(await find("照")).toEqual(["监管机构批准 Kraken 牌照"]);
+    expect(await find("批监")).toEqual([]);
+    expect(await find("regulator")).toEqual(["译：Regulator approves new rules"]);
+    expect(await find('" OR words:* NEAR(')).toEqual([]);
+    expect(await find("旧闻")).toHaveLength(100);
+    const html = await (await open(get("/desk/?q=%3Cb%3E旧闻"), e, "html", at)).text();
+    expect(html).toContain("<h2>搜索“&#60;b&#62;旧闻”</h2>");
+    // 三千条旧新闻不该让日常查询变贵
+    expect(await measure(() => stub.collect(now + 7 * 600_000))).toBeLessThan(400);
+    expect(await measure(() => stats(stub))).toBeLessThan(400);
+    expect(await measure(() => stub.page(null, null, at + 600_000, true, "list", "监管机构"))).toBeLessThan(400);
+    expect(read).toBeGreaterThan(0);
+    // 搜得太多就先歇着，不占额度
+    for (let i = 0; i < 61; i++) await (await stub.page(null, null, at + 1200_000, true, "list", "旧闻" + i)).text();
+    const busy = await open(get("/desk/news.json?q=别的"), e, "json", at + 1200_000);
+    expect(busy.status).toBe(429);
+    await busy.text();
   });
 
   it("日期只接受最近七天", async () => {

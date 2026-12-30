@@ -4,10 +4,12 @@ import extra from "../desk-sources.json";
 import {parseFeed, parseTelegram, shorten, type Item} from "./feed";
 import {group} from "./group";
 import {article, permitted} from "./page";
+import {question, tidy, words} from "./search";
 import {calls, translate} from "./translate";
 
 // xiyuNews Desk，滚动新闻面板：公开版只有标题和摘要，全文版只给站长看。日报的来源都用，另加只进面板的 desk-sources.json。不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
-const KEEP = 7 * 86400_000, ROUND = 3; // 每 10 分钟抓三分之一，半小时轮完一遍
+// 标题、摘要和链接一直留着，全文留 30 天；七天前的旧文章不再收
+const KEEP = 7 * 86400_000, FULL = 30 * 86400_000, ROUND = 3; // 每 10 分钟抓三分之一，半小时轮完一遍
 // 免费版的上限：每次运行对外请求 50 次；每天翻译 10000 Neurons、读 500 万行、写 10 万行，北京时间 8 点重置
 const ASKS = 40, AT_ONCE = 6, TRIES = 6; // 一批最多问模型 40 次，做完再接下一批；一条最多试 6 次
 const PAGES = 10; // 一批最多取 10 个原网页，连同 robots.txt 和跳转也不到 50 次
@@ -18,6 +20,7 @@ const BRIEF = 600; // 先译标题和开头这么多，全文排在后面
 const AGAIN = -3; // 等着译全文：旧译文先留着，tries 从 -3 数起，最多试 3 次
 const RECENT = 36 * 3600_000; // 只给一天半以内的补全文
 const REST = 2 * 3600_000, SHUT = 86400_000; // 来源嫌太频繁就歇 2 小时；网站不让取全文就过一天再问
+const FOUND = 100, SEARCHES = 60; // 搜索最多列 100 条；所有人加起来每分钟最多搜 60 次，免得读取额度被人刷光
 const PATIENCE = 20 * 60_000; // 翻译停了的时候，等过 20 分钟就先显示原文
 const AGENT = {"User-Agent": "xiyu.news/1.0 (+https://xiyu.news/contact/)"};
 // 面板上显示的来源名
@@ -33,7 +36,7 @@ type Row = Item & {source: string; seen: number; zh_title: string; zh_text: stri
 type Status = {name: string; error: string; checked: number};
 type Spent = {day: string; neurons: number};
 type Trouble = {error: string; down: string};
-export type Stats = {items: number; waiting: number; longer: number; pages: number; untranslated: number; shut: string[]; failed: string[]; neurons: number} & Trouble;
+export type Stats = {items: number; megabytes: number; waiting: number; longer: number; pages: number; untranslated: number; shut: string[]; failed: string[]; neurons: number} & Trouble;
 const known = (status: Status) => SOURCES.some(source => source.name === status.name);
 const SPENT = "今天的免费额度用完了";
 
@@ -43,6 +46,7 @@ type Page = {version: string} & Record<Kind, Uint8Array>;
 export class Desk extends DurableObject<Env> {
   private sql = this.ctx.storage.sql;
   private counted: {at: number; stats: Stats} | undefined;
+  private searches = {minute: 0, count: 0};
   private pages = new Map<string, Promise<Page>>(); // 排好的页面，内容变了或过了 10 分钟就重排
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -57,6 +61,11 @@ export class Desk extends DurableObject<Env> {
     }
     // 2026-12-29 加的取全文
     if (!this.sql.exec("SELECT 1 FROM pragma_table_info('items') WHERE name = 'page'").toArray().length) this.sql.exec("ALTER TABLE items ADD COLUMN page INTEGER NOT NULL DEFAULT 0");
+    // 2026-12-30 起不再删旧新闻，所以每个查询都要用得上索引，不能把整张表读一遍。found：进了搜索索引没有
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('items') WHERE name = 'found'").toArray().length) this.sql.exec("ALTER TABLE items ADD COLUMN found INTEGER NOT NULL DEFAULT 0");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS items_fresh ON items (at) WHERE zh_title = ''");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS items_unfound ON items (at) WHERE found = 0");
+    this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(words, content='', tokenize='unicode61')");
   }
 
   async collect(now: number): Promise<{added: number; failed: string[]}> {
@@ -79,10 +88,29 @@ export class Desk extends DurableObject<Env> {
       }
       this.sql.exec("INSERT INTO sources VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET error = excluded.error, checked = excluded.checked", source.name, error, now);
     }));
-    this.sql.exec("DELETE FROM items WHERE at < ?", now - KEEP);
+    this.trim(now);
+    this.index(now);
     this.pages.clear();
     if (this.next(now)) await this.ctx.storage.setAlarm(Date.now() + 2000);
     return {added, failed};
+  }
+
+  /** 满 30 天的只留开头几句 */
+  private trim(now: number): void {
+    const kv = this.ctx.storage.kv;
+    for (const item of this.sql.exec<Row>("SELECT * FROM items WHERE at >= ? AND at < ?", kv.get<number>("trimmed") ?? 0, now - FULL).toArray()) {
+      if (item.excerpt.length > 300 || item.zh_text.length > 200) this.sql.exec("UPDATE items SET excerpt = ?, zh_text = ? WHERE url = ?", summary(item.excerpt, 300), summary(item.zh_text, 200), item.url);
+    }
+    kv.put("trimmed", now - FULL);
+  }
+
+  /** 译好的放进搜索索引；一直译不出来的放原文 */
+  private index(now: number): void {
+    for (const item of this.sql.exec<Row & {id: number}>("SELECT rowid AS id, * FROM items WHERE found = 0 AND at < ? ORDER BY at LIMIT 1000", now + 3600_000).toArray()) {
+      if (!item.zh_title && item.tries < TRIES && now - item.seen < 86400_000) continue;
+      this.sql.exec("INSERT INTO search (rowid, words) VALUES (?, ?)", item.id, words(`${item.zh_title} ${item.title} ${summary(item.zh_text || item.excerpt, 200)}`));
+      this.sql.exec("UPDATE items SET found = 1 WHERE url = ?", item.url);
+    }
   }
 
   /** 以最近一次抓取的时间为准，最多差 10 分钟 */
@@ -92,7 +120,7 @@ export class Desk extends DurableObject<Env> {
     return spent?.day === new Date(now).toISOString().slice(0, 10) ? spent.neurons : 0;
   }
   private fresh(limit: number): Row[] {
-    return this.sql.exec<Row>("SELECT * FROM items WHERE zh_title = '' AND tries < ? ORDER BY tries, at DESC LIMIT ?", TRIES, limit).toArray();
+    return this.sql.exec<Row>("SELECT * FROM items WHERE zh_title = '' AND at > ? AND tries < ? ORDER BY tries, at DESC LIMIT ?", this.now() - KEEP, TRIES, limit).toArray();
   }
   private unread(now: number, limit: number): Row[] {
     return this.sql.exec<Row>("SELECT * FROM items WHERE at > ? AND page = 0 AND zh_title <> '' ORDER BY at DESC LIMIT ?", now - RECENT, limit).toArray();
@@ -198,36 +226,56 @@ export class Desk extends DurableObject<Env> {
   stats(): Stats {
     if (this.counted && Date.now() - this.counted.at < 60_000) return this.counted.stats;
     const now = this.now();
-    const row = this.sql.exec<{items: number; waiting: number; longer: number; pages: number; untranslated: number}>("SELECT count(*) AS items, coalesce(sum(zh_title = '' AND tries < ?), 0) AS waiting, coalesce(sum(tries < 0 AND at > ?), 0) AS longer, coalesce(sum(page = 0 AND at > ?), 0) AS pages, coalesce(sum(zh_title = '' AND tries >= ?), 0) AS untranslated FROM items", TRIES, now - RECENT, now - RECENT, TRIES).one();
-    const stats = {...row, shut: Object.keys(this.ctx.storage.kv.get<Record<string, number>>("shut") ?? {}), failed: this.sql.exec<Status>("SELECT * FROM sources WHERE error <> ''").toArray().filter(known).map(s => `${s.name}: ${s.error}`), neurons: Math.round(this.neurons(now)), ...this.trouble()};
+    const row = this.sql.exec<{waiting: number; longer: number; pages: number; untranslated: number}>("SELECT coalesce(sum(zh_title = '' AND tries < ?), 0) AS waiting, coalesce(sum(tries < 0 AND at > ?), 0) AS longer, coalesce(sum(page = 0 AND at > ?), 0) AS pages, coalesce(sum(zh_title = '' AND tries >= ?), 0) AS untranslated FROM items WHERE at > ?", TRIES, now - RECENT, now - RECENT, TRIES, now - KEEP).one();
+    const stats = {...row, items: this.total(), megabytes: Math.round(this.sql.databaseSize / 1e5) / 10, shut: Object.keys(this.ctx.storage.kv.get<Record<string, number>>("shut") ?? {}), failed: this.sql.exec<Status>("SELECT * FROM sources WHERE error <> ''").toArray().filter(known).map(s => `${s.name}: ${s.error}`), neurons: Math.round(this.neurons(now)), ...this.trouble()};
     this.counted = {at: Date.now(), stats};
     return stats;
   }
 
+  /** 一共存了多少条：只数一次，以后加上新来的 */
+  private total(): number {
+    const kv = this.ctx.storage.kv, count = kv.get<number>("total") ?? this.sql.exec<{n: number}>("SELECT count(*) AS n FROM items").one().n;
+    kv.put("total", count);
+    return count;
+  }
+
   private save(source: string, items: Item[], now: number): number {
+    const before = this.total();
     let added = 0;
     for (const item of items) {
       if (item.at < now - KEEP || item.at > now + 3600_000 || /\bprice prediction\b/i.test(item.title)) continue; // 价格预测是反复更新的模板文，不收
       added += this.sql.exec<{seen: number}>("INSERT INTO items (url, source, title, excerpt, at, seen) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (url) DO UPDATE SET excerpt = excluded.excerpt, tries = iif(zh_title = '', 0, ?), page = 0 WHERE length(excluded.excerpt) > length(excerpt) + 40 AND at > ? RETURNING seen",
         item.url, source, item.title, item.excerpt, item.at, now, AGAIN, now - RECENT).toArray().filter(row => row.seen === now).length;
     }
+    if (added) this.ctx.storage.kv.put("total", before + added);
     return added;
   }
 
   private trouble(): Trouble { return this.ctx.storage.kv.get<Trouble>("translate") ?? {error: "", down: ""}; }
 
   /** 归类和排版很费计算，免费版的网页请求只有 10 毫秒，所以放在这里做，做好了存着 */
-  async page(asked: string | null, have: string | null, now: number, guest = false, kind: Kind = "html"): Promise<Response> {
+  async page(asked: string | null, have: string | null, now: number, guest = false, kind: Kind = "html", search = ""): Promise<Response> {
+    if (search) return this.find(search, have, now, guest, kind);
     const day = lastDays(now).find(d => d === asked), key = `${Math.floor(now / 600_000)} ${day ?? "now"}${guest ? " guest" : ""}`;
     for (const old of this.pages.keys()) if (old.split(" ")[0] !== key.split(" ")[0]) this.pages.delete(old);
     let page = this.pages.get(key);
     if (!page) {
-      page = render(this.env, (from, to) => this.read(from, to), day, now, guest);
+      page = render(this.env, (from, to) => this.read(from, to), day, now, guest, "");
       this.pages.set(key, page);
       page.catch(() => this.pages.delete(key));
     }
     const {version, [kind]: body} = await page;
     return have === version ? new Response(null, {status: 204, headers: HEADERS}) : new Response(body, {headers: {...HEADERS, "X-Version": version}});
+  }
+
+  private async find(search: string, have: string | null, now: number, guest: boolean, kind: Kind): Promise<Response> {
+    const minute = Math.floor(now / 60_000), asked = question(search);
+    if (this.searches.minute !== minute) this.searches = {minute, count: 0};
+    const busy = ++this.searches.count > SEARCHES;
+    // 索引按收进来的先后排，从最新的往回找，找够就停
+    const items = asked && !busy ? this.sql.exec<Row>("SELECT items.* FROM search JOIN items ON items.rowid = search.rowid WHERE search MATCH ? ORDER BY search.rowid DESC LIMIT ?", asked, FOUND).toArray() : [];
+    const {version, [kind]: body} = await render(this.env, () => ({...this.read(now, now), items}), undefined, now, guest, search, busy);
+    return have === version ? new Response(null, {status: 204, headers: HEADERS}) : new Response(body, {status: busy ? 429 : 200, headers: {...HEADERS, "X-Version": version}});
   }
 
   private read(from: number, to: number): {items: Row[]; status: Status[]; down: string; full: boolean} {
@@ -280,10 +328,10 @@ export async function desk(request: Request, env: Env, now = Date.now()): Promis
   if (!env.DESK_PASSWORD) return new Response("面板还没有设置密码。", {status: 503, headers: HEADERS});
   if (!await allowed(request, env.DESK_PASSWORD)) return new Response("需要密码。", {status: 401, headers: {...HEADERS, "WWW-Authenticate": 'Basic realm="xiyu.news desk", charset="UTF-8"'}});
   const query = new URL(request.url).searchParams;
-  return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now);
+  return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now, false, "html", tidy(query.get("q")));
 }
 
-async function render(env: Env, read: (from: number, to: number) => {items: Row[]; status: Status[]; down: string; full: boolean}, day: string | undefined, now: number, guest: boolean): Promise<Page> {
+async function render(env: Env, read: (from: number, to: number) => {items: Row[]; status: Status[]; down: string; full: boolean}, day: string | undefined, now: number, guest: boolean, search: string, busy = false): Promise<Page> {
   const days = lastDays(now);
   // 平时看近 24 小时，免得零点一过就空了；也可以翻某一天
   const from = day ? start(day) : Math.floor(now / 600_000) * 600_000 - 86400_000;
@@ -300,6 +348,7 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   const link = (item: Row, inside: string) => `<a href="${esc(item.url)}" rel="noopener noreferrer" target="_blank">${inside}</a>`;
   // 说明正文是不是全的
   const extent = (item: Row) => {
+    if (!guest && now - item.at > FULL) return "全文只留 30 天";
     if (guest) return text(item).length < whole(item).length ? "摘要，全文请看原文" : "";
     const soon = item.tries < 0 && now - item.at < RECENT;
     if (soon) return more ? "全文正在翻译" : "今天的额度先留给新消息，全文稍后补";
@@ -315,17 +364,18 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   };
   let last = "";
   const list = events.map(event => {
-    const date = clock(event[0]!.at).slice(0, 10), mark = !day && last && date !== last ? `<li class="head">${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日，${week(date)}</li>` : "";
+    const date = clock(event[0]!.at).slice(0, 10), year = date.slice(0, 4) === clock(now).slice(0, 4) ? "" : `${date.slice(0, 4)} 年 `;
+    const mark = !day && (last || search) && date !== last ? `<li class="head">${year}${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日，${week(date)}</li>` : "";
     last = date;
     return mark + row(event);
   }).join("");
   const bad = status.filter(s => s.error), checked = Math.max(0, ...status.map(s => s.checked));
   const names = [...count].sort((a, b) => b[1] - a[1]), failures = bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、");
   // 屏幕够宽时三栏：左边分类，中间列表，右边全文；窄屏依次往下排
-  const body = `<section class="desk"><div class="side"><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${names.map(([name, n]) => `<option value="${esc(name)}" data-count="${n}">${label(name)}</option>`).join("")}</select><button type="button" class="again">刷新</button></form>
-<div class="watch" role="toolbar" aria-label="分类"></div><h3>日期</h3><nav aria-label="日期"><a href="?"${day ? "" : ' aria-current="page"'}>近 24 小时</a>${days.map(d => `<a href="?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)} <i>${week(d)}</i></a>`).join("")}</nav><h3>来源</h3><div class="from" role="toolbar" aria-label="来源"></div></div>
-<div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button><button type="button" class="again">刷新</button></header>
-<ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
+  const body = `<section class="desk"><div class="side"><form class="find" role="search"><input type="search" placeholder="筛选，回车搜历史" enterkeyhint="search" maxlength="40" aria-label="筛选标题和正文，中英文都行；按回车搜全部历史"><select aria-label="来源"><option value="">全部来源</option>${names.map(([name, n]) => `<option value="${esc(name)}" data-count="${n}">${label(name)}</option>`).join("")}</select><button type="button" class="again">刷新</button></form>
+<div class="watch" role="toolbar" aria-label="分类"></div><h3>日期</h3><nav aria-label="日期"><a href="?"${day || search ? "" : ' aria-current="page"'}>近 24 小时</a>${days.map(d => `<a href="?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)} <i>${week(d)}</i></a>`).join("")}</nav><h3>来源</h3><div class="from" role="toolbar" aria-label="来源"></div></div>
+<div class="pane"><header${search ? ' class="sought"' : ""}><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : search ? `搜索“${esc(search)}”` : "近 24 小时"}</h2><p>${events.length} 件，${search && items.length === FOUND ? `只列最新 ${FOUND}` : items.length} 条</p><button type="button" class="fresh" hidden></button><button type="button" class="again">刷新</button></header>
+<ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>${busy ? "搜的人太多了，过一分钟再试" : "没有符合的内容"}</p></div>
 <aside class="reader" aria-label="全文"></aside>
 <div class="state"><p class="live"></p><p>${guest ? "" : checked ? `${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>`}<details class="keys"><summary>快捷键</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 关闭全文或清除筛选</details></div></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
@@ -333,8 +383,8 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();
   // 给程序读的数据版，内容和公开页一样多
   const json = guest ? JSON.stringify({
-    about: "xiyuNews Desk，xiyu.news 的滚动新闻。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，不加是近 24 小时。每半小时更新一轮，不必读得更勤。",
-    updated_at: checked ? stamp(checked) : null, range: day ?? "近 24 小时", dates: days,
+    about: "xiyuNews Desk，xiyu.news 的滚动新闻。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，加 ?q=词 搜索 2026-12-24 以来的全部历史（空格隔开的词都要有，最多 100 条），都不加是近 24 小时。每半小时更新一轮，不必读得更勤。",
+    updated_at: checked ? stamp(checked) : null, range: search ? `搜索“${search}”` : day ?? "近 24 小时", dates: days,
     news: events.map(event => {
       const [main] = ranked(event);
       return {time: stamp(event[0]!.at), title: main.zh_title || main.title, summary: text(main), sources: new Set(event.map(item => item.source)).size,
@@ -350,10 +400,11 @@ const refreshing = new Set<string>();
 /** 公开版：不用密码，只有标题和摘要。首页用 list，只含滚动新闻那一块；/desk/news.json 是同样内容的数据版。
     存一份在离读者近的机房，满一分钟就在后台换新的，读者不用等；?fresh 是读者点了刷新，等新的。人多也不多耗免费额度。 */
 export async function open(request: Request, env: Env, kind: Kind = "html", now = Date.now(), later: (work: Promise<unknown>) => void = () => {}): Promise<Response> {
-  const query = new URL(request.url).searchParams, day = lastDays(now).find(d => d === query.get("d")) ?? "";
-  const key = `https://xiyu.news/desk/cache/${env.CF_VERSION_METADATA?.id ?? "local"}/${day || "now"}/${kind}`, cache = caches.default;
+  const query = new URL(request.url).searchParams, search = tidy(query.get("q")), day = search ? "" : lastDays(now).find(d => d === query.get("d")) ?? "";
+  const key = `https://xiyu.news/desk/cache/${env.CF_VERSION_METADATA?.id ?? "local"}/${search ? "q/" + encodeURIComponent(search) : day || "now"}/${kind}`, cache = caches.default;
   const make = async (): Promise<Response> => {
-    const made = await env.DESK.getByName("main").page(day, null, now, true, kind), page = new Response(made.body, made);
+    const made = await env.DESK.getByName("main").page(day, null, now, true, kind, search), page = new Response(made.body, made);
+    if (!made.ok) return page;
     page.headers.set("Cache-Control", "public, max-age=600");
     page.headers.set("X-Made", String(now));
     await cache.put(key, page.clone());
@@ -362,10 +413,11 @@ export async function open(request: Request, env: Env, kind: Kind = "html", now 
   let page = await cache.match(key);
   const age = page ? Math.abs(now - Number(page.headers.get("X-Made"))) : Infinity;
   if (!page || age > 600_000 || (query.has("fresh") && age >= 60_000)) page = await make();
-  else if (age >= 60_000 && !refreshing.has(key)) {
+  else if (age >= 60_000 && !search && !refreshing.has(key)) {
     refreshing.add(key);
     later(make().catch(error => console.error("desk: " + String(error))).finally(() => refreshing.delete(key)));
   }
+  if (!page.ok && kind === "json") return Response.json({error: "搜索太频繁，过一分钟再试"}, {status: 429, headers: JSON_HEADERS});
   // 从缓存取出的页面，Cloudflare 会让浏览器再存 4 小时，读者就看不到新消息，所以重写成不许存
   const headers = {...HEADERS, "X-Version": page.headers.get("X-Version") ?? "", ...(kind === "json" ? JSON_HEADERS : {})};
   return kind !== "json" && query.get("have") === headers["X-Version"] ? new Response(null, {status: 204, headers}) : new Response(page.body, {headers});

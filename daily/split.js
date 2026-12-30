@@ -8,7 +8,10 @@ const lay = () => { root.classList.toggle("split", wide.matches); if (wide.match
 root.classList.add("js");
 lay();
 wide.addEventListener("change", lay);
-addEventListener("DOMContentLoaded", () => { if (document.querySelector(".desk")) live(); });
+addEventListener("DOMContentLoaded", () => {
+  if (/[?&][dq]=/.test(location.search)) document.querySelector(".work").dataset.tab = "live"; // 看某一天或搜索时，手机直接到滚动新闻
+  if (document.querySelector(".desk") || document.querySelector(".work").dataset.tab === "live") live();
+});
 addEventListener("click", (e) => {
   const pick = e.target.closest(".pick"), tab = e.target.closest(".tabs button")?.dataset.tab;
   if (pick && !e.target.closest("a") && !String(getSelection())) pick.querySelector("h3").ariaExpanded = pick.classList.toggle("open");

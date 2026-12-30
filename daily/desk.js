@@ -3,7 +3,8 @@
 // 脚本存在浏览器里时会比页面先到，等页面就绪再开始
 if (document.readyState === "loading") await new Promise((ready) => addEventListener("DOMContentLoaded", ready, {once: true}));
 const work = document.querySelector(".work"), full = location.pathname.startsWith("/desk/full"), base = full ? location.pathname : "/desk/list";
-const box = full ? null : await caches.open("desk").catch(() => null), page = base + location.search;
+const searching = new URLSearchParams(location.search).has("q");
+const box = full || searching ? null : await caches.open("desk").catch(() => null), page = base + location.search;
 const keep = (answer) => { if (answer.status === 200) box?.put(page, answer.clone()).catch(() => {}); return answer; };
 const parse = (text) => new DOMParser().parseFromString(text, "text/html").querySelector(".desk");
 let newer = null; // 先放了旧的时，正在路上的新列表
@@ -40,6 +41,7 @@ const watched = store("desk-watch") ?? [
   {name: "交易所", words: "交易所|币安|binance|coinbase|okx|bybit|kraken|upbit|hyperliquid"},
   {name: "稳定币", words: "稳定币|stablecoin|usdt|usdc|tether|circle"},
 ];
+const past = (words) => { location.search = "?q=" + encodeURIComponent(words); }; // 搜全部历史
 const HOT = 2, TOP = 6; // 至少 2 家在报算热点，全部里最多放 6 件在最前面
 const group = () => (view[0] === "=" ? watched.find((w) => w.name === view.slice(1)) : undefined);
 const shows = {all: () => true, hot: (li) => li.dataset.hot >= HOT, unread: (li) => !li.classList.contains("read")};
@@ -54,13 +56,14 @@ const chips = () => {
   const words = find.value.trim(), unread = rows.filter(shows.unread);
   const all = [button("all", "全部", rows.length, view === "all"), button("hot", "热点", rows.filter(shows.hot).length, view === "hot"), button("unread", "未读", unread.length, view === "unread")];
   for (const w of watched) { const b = button("=" + w.name, w.name, unread.filter((li) => about(li, w.words)).length, view === "=" + w.name, "b"); b.title = w.words; all.push(b); }
+  if (words) all.unshift(button("?", `搜历史“${words}”`));
   if (words && !watched.some((w) => w.words === words)) all.push(button("+", `关注“${words}”`));
   if (group()) all.push(button("-", `删除“${group().name}”`));
   bar.replaceChildren(...all);
   sources.replaceChildren(...[...from.options].map((o) => button(o.value, o.textContent, o.dataset.count, o.value === from.value)));
 };
 const arrange = () => {
-  const watch = group(), plain = view === "all" && !from.value && !find.value.trim();
+  const watch = group(), plain = !searching && view === "all" && !from.value && !find.value.trim();
   for (const li of rows) li.hidden = !(watch ? about(li, watch.words) : shows[view](li)) || !!(from.value && !li.dataset.s.split("|").includes(from.value)) || !!(find.value.trim() && !match((li.textContent + li.dataset.en).toLowerCase(), find.value));
   // 全部里把热点放最前面，热点里按家数排，其余按时间
   const heat = (a, b) => b.dataset.hot - a.dataset.hot || a.dataset.i - b.dataset.i, all = [...list.querySelectorAll("li:not(.top-head)")].sort((a, b) => a.dataset.i - b.dataset.i);
@@ -79,7 +82,8 @@ const choose = (value) => { view = view === value ? "all" : value; arrange(); pa
 bar.addEventListener("click", (e) => {
   const value = e.target.closest("button")?.dataset.value, words = find.value.trim();
   if (!value) return;
-  if (value === "+") { watched.push({name: words, words}); find.value = ""; store("desk-watch", watched); choose("=" + words); }
+  if (value === "?") past(words);
+  else if (value === "+") { watched.push({name: words, words}); find.value = ""; store("desk-watch", watched); choose("=" + words); }
   else if (value === "-") { if (!confirm(`删除关注“${group().name}”？`)) return; watched.splice(watched.indexOf(group()), 1); store("desk-watch", watched); choose("all"); }
   else choose(value);
 });
@@ -261,7 +265,7 @@ const check = async (asked = false, coming) => {
   } catch { live("连不上，正在重试。"); }
 };
 
-find.form.addEventListener("submit", (e) => e.preventDefault());
+find.form.addEventListener("submit", (e) => { e.preventDefault(); if (find.value.trim()) past(find.value.trim()); });
 find.addEventListener("input", arrange);
 from.addEventListener("change", arrange);
 start();
