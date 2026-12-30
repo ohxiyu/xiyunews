@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import html
+import json
 import re
 import shutil
 from email.utils import format_datetime
@@ -232,7 +233,10 @@ def build(src: Path, out: Path) -> int:
     def home(tab, live=""):
         tabs = "".join(f'<button type="button" data-tab="{name}">{label}</button>' for name, label in (("picks", "今日精选"), ("live", "滚动新闻")))
         return f'<div class="work" data-tab="{tab}"><div class="tabs">{tabs}</div>{live}<div class="picks">{"".join(day(d, True) for d in days)}<footer>{FOOT}</footer></div></div>'
-    split = "<script>" + re.sub(r"^// .*\n", "", (ROOT / "split.js").read_text("utf-8")).strip() + "</script>"
+    # 首页打开后才用到滚动新闻的样式，跟着脚本一起走。网址带内容编号，浏览器可以一直存着
+    script = "const STYLE = " + json.dumps(re.sub(r"/\*.*?\*/|\n", "", (ROOT / "desk.css").read_text("utf-8"), flags=re.S), ensure_ascii=False) + ";\n" + (ROOT / "desk.js").read_text("utf-8")
+    split = (ROOT / "split.js").read_text("utf-8").replace("DESK_JS", "/assets/daily/desk.js?v=" + hashlib.sha256(script.encode()).hexdigest()[:8])
+    split = "<script>" + re.sub(r"^// .*\n|  // .*", "", split, flags=re.M).strip() + "</script>"
     page = shell(NAME_ZH, desc, "/", home("picks"), ' class="home"', split + machine.list_ld(days[0], "/"), ("home.css",), "")
 
     def day_page(n, d):
@@ -267,7 +271,8 @@ def build(src: Path, out: Path) -> int:
     for file, name in (("LICENSE", "software-license"), ("CONTENT-LICENSE.md", "content-rights"), ("THIRD_PARTY_NOTICES.md", "third-party-notices")):
         shutil.copy(ROOT.parent / file, out / f"legal/{name}.txt")
     shutil.copy(ROOT / "icon.svg", out / "assets/daily/icon.svg")
-    for file in ("ui/geist.woff2", "ui/qr.js", "share.js", "desk.js"):
+    (out / "assets/daily/desk.js").write_text(script, "utf-8")
+    for file in ("ui/geist.woff2", "ui/qr.js", "share.js"):
         shutil.copy(ROOT / file, out / "assets/daily" / Path(file).name)
     return len(days)
 

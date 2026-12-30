@@ -1,15 +1,23 @@
 // xiyuNews Desk：筛选、分类、热点、右侧全文、复制、键盘操作、标出新到的和看过的、每分钟自动更新
-// 首页上还没有滚动新闻，先从 /desk/ 取来，连同样式放在精选前面
-const work = document.querySelector(".work"), base = location.pathname.startsWith("/desk/") ? location.pathname : "/desk/";
+// 首页上还没有滚动新闻：上次看过的先从浏览器里拿出来，马上能看，同时取新的。/desk/ 和全文版的页面里已经有了
+// 脚本存在浏览器里时会比页面先到，等页面就绪再开始
+if (document.readyState === "loading") await new Promise((ready) => addEventListener("DOMContentLoaded", ready, {once: true}));
+const work = document.querySelector(".work"), full = location.pathname.startsWith("/desk/full"), base = full ? location.pathname : "/desk/list";
+const box = full ? null : await caches.open("desk").catch(() => null), page = base + location.search;
+const keep = (answer) => { if (answer.status === 200) box?.put(page, answer.clone()).catch(() => {}); return answer; };
+const parse = (text) => new DOMParser().parseFromString(text, "text/html").querySelector(".desk");
+let newer = null; // 先放了旧的时，正在路上的新列表
 if (!work.querySelector(".desk")) {
-  const answer = await fetch(base + location.search);
+  const old = await box?.match(page), coming = (window.deskList ?? fetch(page)).then(keep);
+  const usable = old && Date.now() - Date.parse(old.headers.get("Date")) < 12 * 3600000;
+  if (usable) newer = coming; // 旧的超过 12 小时就等新的
+  const answer = usable ? old : await coming;
   if (!answer.ok) throw new Error(answer.status);
-  const page = new DOMParser().parseFromString(await answer.text(), "text/html");
-  document.querySelector("style").textContent = page.querySelector("style").textContent;
-  work.querySelector(".picks").before(document.adoptNode(page.querySelector(".desk")));
+  document.querySelector("style").textContent += STYLE;
+  work.querySelector(".picks").before(parse(await answer.text()));
 }
 const desk = work.querySelector(".desk"), list = desk.querySelector("ol"), none = desk.querySelector(".none"), fresh = desk.querySelector(".fresh"), title = document.title;
-const [find, from] = desk.querySelectorAll(".find>*"), pane = desk.querySelector(".pane");
+const [find, from] = desk.querySelectorAll(".find>:is(input,select)"), pane = desk.querySelector(".pane");
 const reader = desk.querySelector(".reader"), bar = desk.querySelector(".watch"), sources = desk.querySelector(".from"), wide = matchMedia("(min-width:1100px)");
 const isPublic = "open" in desk.dataset;
 let rows = [], waiting = null, arrived = 0, view = "all"; // view：all 全部，hot 热点，unread 未读，或者 "=" 加关注的名字
@@ -21,7 +29,8 @@ const store = (key, value) => { try { if (value === undefined) return JSON.parse
 const match = (text, query) => query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => word.split("|").some((w) => w && text.includes(w)));
 // 关注只看标题。四个字母以内的英文要整词相同（eth 不算 tether），更长的认开头
 const about = (li, words) => words.toLowerCase().split(/\s+/).every((word) => word.split("|").filter(Boolean).some((w) => /^[\w.-]+$/.test(w) ? new RegExp(`(?<![a-z0-9])${w.replaceAll(".", "\\.")}${w.length < 5 ? "(?![a-z0-9])" : ""}`).test(heads(li)) : heads(li).includes(w)));
-const heads = (li) => ([...li.querySelectorAll("h3")].map((h) => h.textContent).join(" ") + " " + li.dataset.en).toLowerCase();
+const known = new WeakMap(); // 每条的标题只拼一次
+const heads = (li) => known.get(li) ?? (known.set(li, ([...li.querySelectorAll("h3")].map((h) => h.textContent).join(" ") + " " + li.dataset.en).toLowerCase()), known.get(li));
 const watched = store("desk-watch") ?? [
   {name: "安全", words: "被盗|黑客|攻击|漏洞|入侵|泄露|钓鱼|私钥|hack|hacks|hacked|hackers|exploit|breach"},
   {name: "监管", words: "监管|法案|法律|牌照|诉讼|起诉|制裁|税|sec|cftc|央行|美联储"},
@@ -52,7 +61,7 @@ const chips = () => {
 };
 const arrange = () => {
   const watch = group(), plain = view === "all" && !from.value && !find.value.trim();
-  for (const li of rows) li.hidden = !(watch ? about(li, watch.words) : shows[view](li)) || !!(from.value && !li.dataset.s.split("|").includes(from.value)) || !match((li.textContent + li.dataset.en).toLowerCase(), find.value);
+  for (const li of rows) li.hidden = !(watch ? about(li, watch.words) : shows[view](li)) || !!(from.value && !li.dataset.s.split("|").includes(from.value)) || !!(find.value.trim() && !match((li.textContent + li.dataset.en).toLowerCase(), find.value));
   // 全部里把热点放最前面，热点里按家数排，其余按时间
   const heat = (a, b) => b.dataset.hot - a.dataset.hot || a.dataset.i - b.dataset.i, all = [...list.querySelectorAll("li:not(.top-head)")].sort((a, b) => a.dataset.i - b.dataset.i);
   const top = plain ? rows.filter((li) => li.dataset.hot >= HOT).sort(heat).slice(0, TOP) : [], heads = [];
@@ -143,8 +152,19 @@ const copy = async (button) => {
   setTimeout(() => { button.textContent = "复制"; button.classList.remove("ok"); }, 1500);
 };
 // 精选用键盘也能展开，鼠标点的在 split.js
-for (const name of work.querySelectorAll(".pick h3")) for (const [key, value] of [["role", "button"], ["tabindex", "0"], ["aria-expanded", "false"]]) name.setAttribute(key, value);
-work.querySelector(".picks").addEventListener("keydown", (e) => {
+const picks = work.querySelector(".picks");
+const press = () => { for (const name of picks.querySelectorAll("h3")) for (const [key, value] of [["role", "button"], ["tabindex", "0"], ["aria-expanded", "false"]]) name.setAttribute(key, value); };
+press();
+// 页面一直开着、新一期已经出了，就把精选换成新的
+const renew = async (asked) => {
+  const today = new Date(Date.now() + 8 * 3600000).toISOString(); // 北京时间
+  if (!asked && (picks.querySelector(".day").id >= today.slice(0, 10) || today.slice(11, 13) < "08")) return;
+  const next = new DOMParser().parseFromString(await (await fetch("/", {cache: "no-cache"})).text(), "text/html").querySelector(".picks");
+  if (!next || next.textContent === picks.textContent) return;
+  picks.replaceChildren(...next.childNodes);
+  press();
+};
+picks.addEventListener("keydown", (e) => {
   if (!e.target.matches("h3") || (e.key !== "Enter" && e.key !== " ")) return;
   e.preventDefault(); e.stopPropagation(); e.target.click();
 });
@@ -218,19 +238,23 @@ const apply = () => {
   if (focus.size) rows.find((li) => links(li).some((url) => focus.has(url)))?.querySelector(".line").focus({preventScroll: true});
   if (document.hidden && recent.length) document.title = `(${arrived += recent.length}) ${title}`;
 };
-const check = async () => {
+// asked：读者点了刷新，要最新的，来了直接换上
+const check = async (asked = false, coming) => {
   try {
-    const url = new URL(base + location.search, location.origin);
+    const url = new URL(page, location.origin);
     url.searchParams.set("have", (waiting ?? desk).dataset.v);
-    const answer = await fetch(url);
+    if (asked) url.searchParams.set("fresh", "");
+    renew(asked).catch(() => {});
+    const answer = await (coming ?? fetch(url).then(keep));
     if (!answer.ok) throw new Error(answer.status);
     live("");
-    if (answer.status === 204) return;
-    const next = new DOMParser().parseFromString(await answer.text(), "text/html").querySelector(".desk");
+    if (answer.status === 204) return waiting && asked ? apply() : undefined;
+    const next = parse(await answer.text());
     if (!next) throw new Error("没有内容");
+    if (next.dataset.v === desk.dataset.v) return;
     waiting = next;
     const count = added().length;
-    if (!count || ((wide.matches ? pane.scrollTop : scrollY) < 30 && !rows.some((li) => li.classList.contains("open")))) return apply();
+    if (!count || asked || ((wide.matches ? pane.scrollTop : scrollY) < 30 && !rows.some((li) => li.classList.contains("open")))) return apply();
     fresh.textContent = `${count} 件新消息`;
     fresh.hidden = false;
     if (document.hidden) document.title = `(${arrived + count}) ${title}`;
@@ -242,6 +266,16 @@ find.addEventListener("input", arrange);
 from.addEventListener("change", arrange);
 start();
 remember(true);
+if (newer) check(false, newer);
+for (const button of desk.querySelectorAll(".again")) button.addEventListener("click", async () => {
+  const before = desk.dataset.v;
+  button.disabled = true;
+  button.textContent = "刷新中";
+  await check(true);
+  if (desk.dataset.v !== before) { pane.scrollTop = 0; scrollTo({top: 0}); }
+  button.textContent = desk.querySelector(".live").textContent ? "没连上" : desk.dataset.v === before ? "已是最新" : "已更新";
+  setTimeout(() => { button.disabled = false; button.textContent = "刷新"; }, 1500);
+});
 fresh.addEventListener("click", () => { apply(); pane.scrollTop = 0; scrollTo({top: 0}); });
 setInterval(() => { if (!isPublic || !document.hidden) check(); }, isPublic ? 300000 : 60000); // 公开版看的人多，少问一些
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { arrived = 0; document.title = title; check(); } });

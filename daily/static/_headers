@@ -7,6 +7,15 @@
   ! Cache-Control
   Cache-Control: public, max-age=300, must-revalidate
 
+# 字体不会变；desk.js 的网址带内容编号，改了就是新网址
+/assets/daily/geist.woff2
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/daily/desk.js
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
 /api/*
   Access-Control-Allow-Origin: *
 

@@ -8,7 +8,8 @@ export {Desk} from "./desk";
 const noStore = {headers: {"Cache-Control": "no-store"}};
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request: Request, env: Env, context?: ExecutionContext): Promise<Response> {
+    const later = (work: Promise<unknown>): void => { context?.waitUntil(work); };
     const path = new URL(request.url).pathname;
     if (path === "/health") return Response.json({status: "ok", desk: await env.DESK.getByName("main").stats().catch(() => null), service: "xiyunews", version_id: env.CF_VERSION_METADATA?.id ?? null, source_commit: env.SITE_SOURCE_COMMIT ?? null}, noStore);
     if (path === "/ready") {
@@ -20,8 +21,9 @@ export default {
       }
     }
     if (path === "/desk") return Response.redirect(new URL("/desk/", request.url).href, 308);
-    if (path === "/desk/" || path === "/desk.html") return open(request, env);
-    if (path === "/desk/news.json") return open(request, env, true);
+    if (path === "/desk/" || path === "/desk.html") return open(request, env, "html", Date.now(), later);
+    if (path === "/desk/list") return open(request, env, "list", Date.now(), later);
+    if (path === "/desk/news.json") return open(request, env, "json", Date.now(), later);
     if (path === "/desk/full/" || path === "/desk/full") return desk(request, env);
     // 2026-12-30 之前发出去的分享链接
     const shared = /^\/desk\/s\/[\w-]+(\/news\.json)?\/?$/.exec(path);
