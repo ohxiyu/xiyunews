@@ -96,11 +96,9 @@ rss · crypto.news · 12月29日 11:53
 <a id="item-crypto-news-6"></a>
 ### [比特币核心发布 v31.4 版本](https://github.com/bitcoin/bitcoin/releases/tag/v31.4) ⭐️ 8.0/10
 
-比特币核心团队发布了 Bitcoin Core v31.4 版本。该版本是为即将到来的区块奖励减半（区块高度 840,000）做准备的关键升级。
+比特币核心团队发布了 Bitcoin Core v31.4 版本。
 
 rss · Bitcoin Core · 12月29日 08:11
-
-**「接下来」** 下一次比特币减半预计将在区块高度达到 840,000 时发生。
 
 **标签**: `#比特币`, `#软件升级`, `#减半`, `#节点`, `#Bitcoin Core`
 
