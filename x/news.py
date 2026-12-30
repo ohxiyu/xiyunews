@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from daily.build import load as load_edition
 
-from .client import LIMIT, Client, weight
+from .client import LIMIT, LINK, Client, weight
 from .receipts import check_enabled, load, send_once
 
 RECEIPTS = Path("data/x-news.json")
@@ -25,8 +25,8 @@ def compose(edition: dict) -> str:
     text, count = f"{day.month} 月 {day.day} 日加密新闻\n", 0
     for story in edition["stories"]:
         title = " ".join(story["title"].split())
-        # 链接、@ 和 # 会通知或指向没核对过的人
-        if not title or re.search(r"https?://|[@#]", title):
+        # @ 和 # 会通知或指向没核对过的人；带网址的（CEX.IO 这种名字也算）X 可能整条拒收
+        if not title or LINK.search(title) or re.search(r"[@#]", title):
             continue
         line = f"\n{count + 1}. {title}"
         if weight(text + line) > LIMIT:
