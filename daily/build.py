@@ -232,7 +232,7 @@ def build(src: Path, out: Path) -> int:
     # 首页和 xiyuNews Desk 是同一个版面：宽屏左边滚动新闻、右边精选，手机上分两个标签。滚动新闻由 desk.js 载入，载入不了就只有精选
     def home(tab, live=""):
         tabs = "".join(f'<button type="button" data-tab="{name}">{label}</button>' for name, label in (("picks", "今日精选"), ("live", "滚动新闻")))
-        return f'<div class="work" data-tab="{tab}"><div class="tabs">{tabs}</div>{live}<div class="picks">{"".join(day(d, True) for d in days)}<footer>{FOOT}</footer></div></div>'
+        return f'<h1 class="hide">{NAME_ZH}：每日加密货币新闻精选和滚动新闻</h1><div class="work" data-tab="{tab}"><div class="tabs">{tabs}</div>{live}<div class="picks">{"".join(day(d, True) for d in days)}<footer>{FOOT}</footer></div></div>'
     # 首页打开后才用到滚动新闻的样式，跟着脚本一起走。网址带内容编号，浏览器可以一直存着
     script = "const STYLE = " + json.dumps(re.sub(r"/\*.*?\*/|\n", "", (ROOT / "desk.css").read_text("utf-8"), flags=re.S), ensure_ascii=False) + ";\n" + (ROOT / "desk.js").read_text("utf-8")
     split = (ROOT / "split.js").read_text("utf-8").replace("DESK_JS", "/assets/daily/desk.js?v=" + hashlib.sha256(script.encode()).hexdigest()[:8])
@@ -245,7 +245,7 @@ def build(src: Path, out: Path) -> int:
         near = [(every[n + 1], "前一期") if n + 1 < len(every) else None, (every[n - 1], "后一期") if n else None]
         links = "".join(f'<a href="/news/{x["date"]}/">{name}：{when(x)[0]} 月 {when(x)[1]} 日</a>' for x, name in filter(None, near))
         return shell(f"{d['date'][:4]} 年 {m} 月 {dd} 日加密货币新闻 | {NAME_ZH}", "；".join(s["title"] for s in d["stories"][:3]), f"/news/{d['date']}/",
-                     day(d) + f'<div class="next">{links}</div>', "", machine.list_ld(d, f"/news/{d['date']}/"), ("cards.css",))
+                     f'<h1 class="hide">{m} 月 {dd} 日加密货币新闻</h1>' + day(d) + f'<div class="next">{links}</div>', "", machine.list_ld(d, f"/news/{d['date']}/"), ("cards.css",))
     items = "".join(f'<item><title>{e(s["title"])}</title><link>{SITE}{s["path"]}</link><guid>{SITE}{s["path"]}</guid><category>{e(s["section"])}</category><pubDate>{format_datetime(datetime.fromisoformat(d["date"]).replace(tzinfo=timezone.utc))}</pubDate><description>{e(s["text"])}</description></item>' for d in days for s in d["stories"])
     feed = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{NAME_ZH}</title><link>{SITE}/</link><description>每天早上更新的加密货币新闻</description><language>zh-CN</language>{items}</channel></rss>'
     (out / "assets/daily").mkdir(parents=True, exist_ok=True)
