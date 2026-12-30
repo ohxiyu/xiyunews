@@ -6,13 +6,13 @@ import {group} from "./group";
 import {article, permitted} from "./page";
 import {calls, translate} from "./translate";
 
-// 原始新闻面板：公开版只有标题和摘要，全文版只给站长看。日报的来源都用，另加只进面板的 desk-sources.json。不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
+// xiyuNews Desk，滚动新闻面板：公开版只有标题和摘要，全文版只给站长看。日报的来源都用，另加只进面板的 desk-sources.json。不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
 const KEEP = 7 * 86400_000, ROUND = 3; // 每 10 分钟抓三分之一，半小时轮完一遍
 // 免费版的上限：每次运行对外请求 50 次；每天翻译 10000 Neurons、读 500 万行、写 10 万行，北京时间 8 点重置
 const ASKS = 40, AT_ONCE = 6, TRIES = 6; // 一批最多问模型 40 次，做完再接下一批；一条最多试 6 次
 const PAGES = 10; // 一批最多取 10 个原网页，连同 robots.txt 和跳转也不到 50 次
 const FREE = 9700; // 用到这里就停，不碰 10000；停了以后新消息先显示英文原文，不会断
-const HOURLY = 120; // 给新消息的标题和开头留的：每小时约 25 条，每条约 5。剩下的才拿去译全文
+const HOURLY = 220; // 给新消息的标题和开头留的：每小时约 25 条，每条约 9（2026-12-30 夜里实测）。剩下的才拿去译全文
 const fullLimit = (now: number) => FREE - (1 - now % 86400_000 / 86400_000) * 24 * HOURLY;
 const BRIEF = 600; // 先译标题和开头这么多，全文排在后面
 const AGAIN = -3; // 等着译全文：旧译文先留着，tries 从 -3 数起，最多试 3 次
@@ -304,8 +304,10 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
     if (item.zh_title && item.excerpt.length > BRIEF) return text(item).length < item.excerpt.length / 5 ? "只译了开头" : "";
     return item.page === 2 && item.excerpt.length < 500 ? "来源只给了摘要" : "";
   };
+  // 一件事用谁的标题和正文：先挑译好的，再挑写得最详细的
+  const ranked = (event: Row[]) => [...event].sort((a, b) => Number(!!b.zh_title) - Number(!!a.zh_title) || whole(b).length - whole(a).length) as [Row, ...Row[]];
   const row = (event: Row[]) => {
-    const [main, ...others] = [...event].sort((a, b) => whole(b).length - whole(a).length) as [Row, ...Row[]], sources = [...new Set([main, ...others].map(item => item.source))];
+    const [main, ...others] = ranked(event), sources = [...new Set([main, ...others].map(item => item.source))];
     const full = [main, ...others].map(item => `<article><h3>${title(item)}</h3>${text(item) ? `<p>${esc(spaced(text(item)))}</p>` : ""}<footer>${link(item, label(item.source) + " 原文")}<time>${clock(item.at).slice(11, 16)}</time><em>${item.zh_title ? extent(item) : item.tries < TRIES ? "等着翻译" : "未能翻译"}</em><button type="button" class="copy">复制</button></footer></article>`).join("");
     return `<li data-s="${esc(sources.join("|"))}" data-n="${Math.min(...event.map(item => item.seen))}" data-at="${event[0]!.at}" data-hot="${sources.length}" data-en="${esc(event.map(item => item.zh_title ? item.title : "").join(" "))}"><time>${clock(event[0]!.at).slice(11, 16)}</time><i>${sources.length > 1 ? sources.length : ""}</i><div class="line" role="button" tabindex="0" aria-expanded="false"><strong${sources.length > 1 ? ` data-hot="${sources.length}"` : ""}>${title(main)}</strong> <span>${esc(text(main).slice(0, 160).replaceAll("\n", " "))}</span></div><cite>${link(main, label(main.source) + (sources.length > 1 ? ` 等 ${sources.length} 家` : ""))}</cite><button type="button" class="copy">复制</button><div class="full">${full}</div></li>`;
   };
@@ -318,7 +320,7 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   const bad = status.filter(s => s.error), checked = Math.max(0, ...status.map(s => s.checked));
   const names = [...count].sort((a, b) => b[1] - a[1]), failures = bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、");
   // 屏幕够宽时三栏：左边分类，中间列表，右边全文；窄屏依次往下排
-  const body = `<section class="desk"><div class="side"><h1>原始新闻</h1><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${names.map(([name, n]) => `<option value="${esc(name)}" data-count="${n}">${label(name)}</option>`).join("")}</select></form>
+  const body = `<section class="desk"><div class="side"><h1>xiyuNews Desk</h1><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${names.map(([name, n]) => `<option value="${esc(name)}" data-count="${n}">${label(name)}</option>`).join("")}</select></form>
 <div class="watch" role="toolbar" aria-label="分类"></div><h3>日期</h3><nav aria-label="日期"><a href="?"${day ? "" : ' aria-current="page"'}>近 24 小时</a>${days.map(d => `<a href="?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)} <i>${week(d)}</i></a>`).join("")}</nav><h3>来源</h3><div class="from" role="toolbar" aria-label="来源"></div></div>
 <div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button></header>
 <ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
@@ -329,10 +331,10 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();
   // 给程序读的数据版，内容和公开页一样多
   const json = guest ? JSON.stringify({
-    about: "xiyu.news 原始新闻。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，不加是近 24 小时。每半小时更新一轮，不必读得更勤。",
+    about: "xiyuNews Desk，xiyu.news 的滚动新闻。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，不加是近 24 小时。每半小时更新一轮，不必读得更勤。",
     updated_at: checked ? stamp(checked) : null, range: day ?? "近 24 小时", dates: days,
     news: events.map(event => {
-      const [main] = [...event].sort((a, b) => whole(b).length - whole(a).length) as [Row];
+      const [main] = ranked(event);
       return {time: stamp(event[0]!.at), title: main.zh_title || main.title, summary: text(main), sources: new Set(event.map(item => item.source)).size,
         articles: event.map(item => ({source: LABEL[item.source] ?? item.source, url: item.url, time: stamp(item.at), original_title: item.title}))};
     }),

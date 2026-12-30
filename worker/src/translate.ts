@@ -28,8 +28,11 @@ export function amounts(text: string): {text: string; fixed: string[]} {
 
 export type Chinese = {title: string; text: string};
 
-/** 只有名字和编号的标题（Rage Weekly 50/26）可以原样保留，有普通单词的必须译出中文 */
-const needs = (text: string) => (text.match(/(?<![\w./-])[a-z]{3,}(?![\w./-])/g) ?? []).length > 1;
+/** 只有名字和编号的标题（Rage Weekly 50/26）可以原样保留，有普通单词的必须译出中文。每个词都大写开头的标题看长短。 */
+export const needs = (text: string) => {
+  const words = text.match(/(?<![\w./-])[A-Za-z][a-z]{2,}(?![\w./-])/g) ?? [];
+  return words.length > 4 || words.filter(word => /^[a-z]/.test(word)).length > 1;
+};
 
 type Answer = {response?: string; choices?: {message?: {content?: string}; finish_reason?: string}[]; usage?: {prompt_tokens?: number; completion_tokens?: number}};
 

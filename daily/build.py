@@ -254,8 +254,8 @@ def build(src: Path, out: Path) -> int:
                                      + "".join(f"<url><loc>{SITE}{p}</loc>" + (f"<lastmod>{d}</lastmod>" if d else "") + "</url>" for p, d in pages) + "</urlset>", "utf-8")
     lost = '<article class="story"><h1>这个页面不存在</h1><section><p>链接可能写错了，也可能已经下线。</p></section><div class="next"><a class="read" href="/">看最新新闻</a></div></article>'
     (out / "404.html").write_text(shell(f"页面不存在 | {NAME_ZH}", "这个页面不存在", "/404.html", lost, ' class="one"').replace("<title>", '<meta name="robots" content="noindex"><title>', 1), "utf-8")
-    # 原始新闻面板。这里只有外壳，内容由 worker/src/desk.ts 填入
-    desk = shell(f"原始新闻 | {NAME_ZH}", "", "/desk/", "<!--desk-->", styles=("desk.css",)).replace("<title>", '<meta name="robots" content="noindex"><title>', 1)
+    # xiyuNews Desk，滚动新闻面板。这里只有外壳，内容由 worker/src/desk.ts 填入
+    desk = shell(f"xiyuNews Desk | {NAME_ZH}", "", "/desk/", "<!--desk-->", styles=("desk.css",)).replace("<title>", '<meta name="robots" content="noindex"><title>', 1)
     (out / "desk.html").write_text(desk.replace("</body>", f'<script>{(ROOT / "desk.js").read_text("utf-8")}</script></body>'), "utf-8")
     (out / "legal").mkdir(exist_ok=True)
     for file, name in (("LICENSE", "software-license"), ("CONTENT-LICENSE.md", "content-rights"), ("THIRD_PARTY_NOTICES.md", "third-party-notices")):
