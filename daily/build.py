@@ -172,7 +172,8 @@ def when(d: dict) -> tuple:
 def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str = "", styles: tuple = (), foot: str = f"<footer>{FOOT}</footer>\n") -> str:
     """所有页面共用的外壳。"""
     css = "".join((ROOT / f).read_text("utf-8") for f in ("ui/ui.css", "page.css", *styles))
-    theme, script, logo = ((ROOT / f).read_text("utf-8").strip() for f in ("theme.js", "page.js", "logo.svg"))
+    css = re.sub(r"/\*(?!!).*?\*/|\n", "", css, flags=re.S)  # 注释不发给读者，许可声明（/*!）留着
+    theme, script, logo = (re.sub(r"^// .*\n", "", (ROOT / f).read_text("utf-8"), flags=re.M).strip() for f in ("theme.js", "page.js", "logo.svg"))
     return f"""<!doctype html>
 <html lang="zh-CN" data-reader="daily-cards"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{SITE}{path}">
@@ -230,7 +231,7 @@ def build(src: Path, out: Path) -> int:
     def home(tab, live=""):
         tabs = "".join(f'<button type="button" data-tab="{name}">{label}</button>' for name, label in (("picks", "今日精选"), ("live", "滚动新闻")))
         return f'<div class="work" data-tab="{tab}"><div class="tabs">{tabs}</div>{live}<div class="picks">{"".join(day(d, "") for d in days)}<footer>{FOOT}</footer></div></div>'
-    split = f'<script>{(ROOT / "split.js").read_text("utf-8").strip()}</script>'
+    split = "<script>" + re.sub(r"^// .*\n", "", (ROOT / "split.js").read_text("utf-8")).strip() + "</script>"
     page = shell(NAME_ZH, desc, "/", home("picks"), "", split + machine.list_ld(days[0], "/"), foot="")
 
     def day_page(n, d):
