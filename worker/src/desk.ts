@@ -325,7 +325,7 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
 <div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button></header>
 <ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
 <aside class="reader" aria-label="全文"></aside>
-<div class="state"><p class="live"></p><p>${guest ? "" : checked ? `${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>`}<details class="keys"><summary>键盘操作</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 关闭全文或清除筛选</details></div></section>`;
+<div class="state"><p class="live"></p><p>${guest ? "" : checked ? `${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>`}<details class="keys"><summary>快捷键</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 关闭全文或清除筛选</details></div></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();

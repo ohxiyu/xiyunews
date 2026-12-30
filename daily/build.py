@@ -181,7 +181,7 @@ def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str
 <meta property="og:site_name" content="{NAME_ZH}"><meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta property="og:image" content="{SITE}/assets/images/social-v6.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@ohxiyu">
 <link rel="alternate" type="application/rss+xml" title="{NAME_ZH}" href="/feed.xml"><link rel="alternate" type="text/markdown" href="{path}index.md"><link rel="describedby" type="text/plain" href="/llms.txt"><link rel="icon" type="image/svg+xml" href="/assets/daily/icon.svg"><link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 <style>{css}</style><script>{theme}</script>{data}</head>
-<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a><nav><a href="https://www.xiyu.im/xiyu999.html">xiyu999<i>比特币指数</i></a><a href="/feed.xml">RSS<i>订阅</i></a><a href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu" title="在 X 上关注 @ohxiyu">{X}关注<i>@ohxiyu</i></a></nav></header>
+<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a><nav><a href="https://www.xiyu.im/xiyu999.html">xiyu999</a><a href="/feed.xml">RSS</a><a href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu" title="在 X 上关注 @ohxiyu">{X}关注</a></nav></header>
 <main>{main}</main>
 {foot}<script>{script}</script></body></html>"""
 
