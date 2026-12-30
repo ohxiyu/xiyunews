@@ -98,7 +98,7 @@ def test_untrusted_markup_and_referral_links_are_removed(tmp_path):
 def test_page_is_self_contained_and_within_the_reader_budget(tmp_path):
     out, html = page(tmp_path)
     inline = BeautifulSoup(html, "html.parser").select("style, script:not([type])")
-    assert len(inline) == 3 and not any(x.attrs for x in inline)
+    assert len(inline) == 4 and not any(x.attrs for x in inline)
     assert sum(len(x.string.encode()) for x in inline) <= 20_000
     assert 'rel="stylesheet"' not in html
     for path in re.findall(r"/assets/daily/[\w.]+", html):

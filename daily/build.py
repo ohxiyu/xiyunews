@@ -148,7 +148,7 @@ KEEP = 3  # 网页只放最近几天
 
 X = '<svg class="xi" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"/></svg>'  # 图标来自 simple-icons（CC0）
 SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"/></svg>'
-FOOT = '由 AI 根据公开来源整理，可能有错，请以原文为准。不构成投资建议。时间为北京时间。<a href="/feed.xml">RSS</a> <a href="/developers/">AI 与开发者</a> <a href="/legal/">版权与来源</a> <a href="/contact/">联系</a>'
+FOOT = '由 AI 根据公开来源整理，可能有错，请以原文为准。不构成投资建议。时间为北京时间。<a href="https://www.xiyu.im/xiyu999.html">xiyu999</a> <a href="/feed.xml">RSS</a> <a href="/developers/">AI 与开发者</a> <a href="/legal/">版权与来源</a> <a href="/contact/">联系</a>'
 e = html.escape
 
 
@@ -169,10 +169,11 @@ def when(d: dict) -> tuple:
     return t.month, t.day, "周" + "一二三四五六日"[t.weekday()]
 
 
-def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str = "", styles: tuple = ()) -> str:
+def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str = "", styles: tuple = (), foot: str = f"<footer>{FOOT}</footer>\n") -> str:
     """所有页面共用的外壳。"""
     css = "".join((ROOT / f).read_text("utf-8") for f in ("ui/ui.css", "page.css", *styles))
-    theme, script, logo = ((ROOT / f).read_text("utf-8").strip() for f in ("theme.js", "page.js", "logo.svg"))
+    css = re.sub(r"/\*(?!!).*?\*/|\n", "", css, flags=re.S)  # 注释不发给读者，许可声明（/*!）留着
+    theme, script, logo = (re.sub(r"^// .*\n", "", (ROOT / f).read_text("utf-8"), flags=re.M).strip() for f in ("theme.js", "page.js", "logo.svg"))
     return f"""<!doctype html>
 <html lang="zh-CN" data-reader="daily-cards"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{SITE}{path}">
@@ -180,10 +181,9 @@ def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str
 <meta property="og:site_name" content="{NAME_ZH}"><meta property="og:title" content="{title}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{SITE}{path}"><meta property="og:image" content="{SITE}/assets/images/social-v6.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@ohxiyu">
 <link rel="alternate" type="application/rss+xml" title="{NAME_ZH}" href="/feed.xml"><link rel="alternate" type="text/markdown" href="{path}index.md"><link rel="describedby" type="text/plain" href="/llms.txt"><link rel="icon" type="image/svg+xml" href="/assets/daily/icon.svg"><link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 <style>{css}</style><script>{theme}</script>{data}</head>
-<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a><nav><a href="https://www.xiyu.im/xiyu999.html">xiyu999</a><a href="/feed.xml">RSS</a><a href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu" title="在 X 上关注 @ohxiyu">{X}</a></nav></header>
+<body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a><nav><a href="https://www.xiyu.im/xiyu999.html">xiyu999</a><a href="/feed.xml">RSS</a><a href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu" title="在 X 上关注 @ohxiyu">关注<i>ohxiyu</i></a></nav></header>
 <main>{main}</main>
-<footer>{FOOT}</footer>
-<script>{script}</script></body></html>"""
+{foot}<script>{script}</script></body></html>"""
 
 
 def story_page(d: dict, s: dict) -> str:
@@ -212,22 +212,28 @@ def build(src: Path, out: Path) -> int:
     texts = {p.stem: p.read_text("utf-8") for p in sorted((ROOT / "pages").glob("*.md"))}
 
     def card(s, i, date, today, wide):
-        return (f'<article class="card{wide}" data-size="sm" data-date="{date}" id="{date}-{i}"><header>{meta(s, date, today)}'
+        kind = "pick" if wide is None else f'card{wide}" data-size="sm'
+        return (f'<article class="{kind}" data-date="{date}" id="{date}-{i}"><header>{meta(s, date, today)}'
                 f'<h3>{e(s["title"])}</h3></header><section>{s["text"]}</section>{notes(s)}</article>')
 
-    def day(d, home="/"):
-        """一期：日期标题、去另外两天的链接和全部新闻。"""
+    def day(d, home=False):
+        """一期：日期标题、去另外两天的链接和全部新闻。首页一条一行，日期页用卡片。"""
         m, dd, week = when(d)
         n = len(d["stories"])
         # 让头条加宽，正好把每行填满：三栏时头条占 2 或 3 格，不够再让第 2 条占 2 格；两栏时同理
         lead = {2: " w2", 1: " w3", 0: " w3"}[n % 3] + " t2"
-        body = "".join(card(s, i, d["date"], f"{m}.{dd} ", lead if i == 1 else (" w2" if i == 2 and n % 3 == 0 else "") + (" t2" if i == n and n % 2 == 0 else ""))
+        body = "".join(card(s, i, d["date"], f"{m}.{dd} ", None if home else lead if i == 1 else (" w2" if i == 2 and n % 3 == 0 else "") + (" t2" if i == n and n % 2 == 0 else ""))
                        for i, s in enumerate(d["stories"], 1))
-        others = "".join(f'<a href="{home}#{o["date"]}">{when(o)[0]}.{when(o)[1]}<span> {when(o)[2]}</span></a>' for o in [o for o in days if o is not d][:KEEP - 1])
-        return f'<section class="day" id="{d["date"]}"><header><h2>{m} 月 {dd} 日</h2><p>{week}，{n} 条</p><nav aria-label="其他日期">{others}</nav></header><div class="grid">{body}</div></section>'
+        others = "".join(f'<a href="{"" if home else "/"}#{o["date"]}">{when(o)[0]}.{when(o)[1]}<span> {when(o)[2]}</span></a>' for o in [o for o in days if o is not d][:KEEP - 1])
+        return f'<section class="day" id="{d["date"]}"><header><h2>{m} 月 {dd} 日</h2><p>{week}，{n} 条</p><nav aria-label="其他日期">{others}</nav></header><div{"" if home else ' class="grid"'}>{body}</div></section>'
 
     desc = "；".join(s["title"] for s in days[0]["stories"][:3])
-    page = shell(NAME_ZH, desc, "/", "".join(day(d, "") for d in days), "", machine.list_ld(days[0], "/"))
+    # 首页和 xiyuNews Desk 是同一个版面：宽屏左边滚动新闻、右边精选，手机上分两个标签。滚动新闻由 desk.js 载入，载入不了就只有精选
+    def home(tab, live=""):
+        tabs = "".join(f'<button type="button" data-tab="{name}">{label}</button>' for name, label in (("picks", "今日精选"), ("live", "滚动新闻")))
+        return f'<div class="work" data-tab="{tab}"><div class="tabs">{tabs}</div>{live}<div class="picks">{"".join(day(d, True) for d in days)}<footer>{FOOT}</footer></div></div>'
+    split = "<script>" + re.sub(r"^// .*\n", "", (ROOT / "split.js").read_text("utf-8")).strip() + "</script>"
+    page = shell(NAME_ZH, desc, "/", home("picks"), ' class="home"', split + machine.list_ld(days[0], "/"), ("home.css",), "")
 
     def day_page(n, d):
         """某一天的全部新闻。首页只放三天，更早的从这里看。"""
@@ -235,7 +241,7 @@ def build(src: Path, out: Path) -> int:
         near = [(every[n + 1], "前一期") if n + 1 < len(every) else None, (every[n - 1], "后一期") if n else None]
         links = "".join(f'<a href="/news/{x["date"]}/">{name}：{when(x)[0]} 月 {when(x)[1]} 日</a>' for x, name in filter(None, near))
         return shell(f"{d['date'][:4]} 年 {m} 月 {dd} 日加密货币新闻 | {NAME_ZH}", "；".join(s["title"] for s in d["stories"][:3]), f"/news/{d['date']}/",
-                     day(d) + f'<div class="next">{links}</div>', "", machine.list_ld(d, f"/news/{d['date']}/"))
+                     day(d) + f'<div class="next">{links}</div>', "", machine.list_ld(d, f"/news/{d['date']}/"), ("cards.css",))
     items = "".join(f'<item><title>{e(s["title"])}</title><link>{SITE}{s["path"]}</link><guid>{SITE}{s["path"]}</guid><category>{e(s["section"])}</category><pubDate>{format_datetime(datetime.fromisoformat(d["date"]).replace(tzinfo=timezone.utc))}</pubDate><description>{e(s["text"])}</description></item>' for d in days for s in d["stories"])
     feed = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{NAME_ZH}</title><link>{SITE}/</link><description>每天早上更新的加密货币新闻</description><language>zh-CN</language>{items}</channel></rss>'
     (out / "assets/daily").mkdir(parents=True, exist_ok=True)
@@ -255,13 +261,13 @@ def build(src: Path, out: Path) -> int:
     lost = '<article class="story"><h1>这个页面不存在</h1><section><p>链接可能写错了，也可能已经下线。</p></section><div class="next"><a class="read" href="/">看最新新闻</a></div></article>'
     (out / "404.html").write_text(shell(f"页面不存在 | {NAME_ZH}", "这个页面不存在", "/404.html", lost, ' class="one"').replace("<title>", '<meta name="robots" content="noindex"><title>', 1), "utf-8")
     # xiyuNews Desk，滚动新闻面板。这里只有外壳，内容由 worker/src/desk.ts 填入
-    desk = shell(f"xiyuNews Desk | {NAME_ZH}", "", "/desk/", "<!--desk-->", styles=("desk.css",)).replace("<title>", '<meta name="robots" content="noindex"><title>', 1)
-    (out / "desk.html").write_text(desk.replace("</body>", f'<script>{(ROOT / "desk.js").read_text("utf-8")}</script></body>'), "utf-8")
+    desk = shell(f"xiyuNews Desk | {NAME_ZH}", "", "/desk/", home("live", "<!--desk-->"), ' class="home"', split, ("home.css", "desk.css"), "").replace("<title>", '<meta name="robots" content="noindex"><title>', 1)
+    (out / "desk.html").write_text(desk, "utf-8")
     (out / "legal").mkdir(exist_ok=True)
     for file, name in (("LICENSE", "software-license"), ("CONTENT-LICENSE.md", "content-rights"), ("THIRD_PARTY_NOTICES.md", "third-party-notices")):
         shutil.copy(ROOT.parent / file, out / f"legal/{name}.txt")
     shutil.copy(ROOT / "icon.svg", out / "assets/daily/icon.svg")
-    for file in ("ui/geist.woff2", "ui/qr.js", "share.js"):
+    for file in ("ui/geist.woff2", "ui/qr.js", "share.js", "desk.js"):
         shutil.copy(ROOT / file, out / "assets/daily" / Path(file).name)
     return len(days)
 

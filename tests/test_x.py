@@ -122,7 +122,7 @@ def edition(*titles):
 
 
 def test_news_keeps_homepage_order_and_whole_headlines():
-    assert news.compose(edition("第一条", "长" * 130, "第二条", "找 @someone 领奖", "第三条", "第四条", "第五条", "第六条")) \
+    assert news.compose(edition("第一条", "长" * 130, "CEX.IO 暂停提现", "第二条", "找 @someone 领奖", "看 https://a.com/x", "第三条", "第四条", "第五条", "第六条")) \
         == "12 月 27 日加密新闻\n\n1. 第一条\n2. 第二条\n3. 第三条\n4. 第四条\n5. 第五条"
     with pytest.raises(ValueError, match="Only 2"):
         news.compose(edition("一", "二"))
@@ -132,7 +132,7 @@ def test_length_counts_like_x_and_leaves_room_for_links():
     assert client.weight("ab中文") == 6
     assert client.weight("https://example.com/a-very-long-address-that-x-shortens ok") == 23 + 3
     assert client.weight("Crypto.com") == 33
-    assert client.weight(news.compose(edition(*["Crypto.com 公布新的储备证明，用户可以自行核对余额"] * 8))) <= 280
+    assert client.weight(news.compose(edition(*["Coinbase 公布新的储备证明，用户可以自行核对余额"] * 8))) <= 280
 
 
 @pytest.mark.parametrize("alt,expected", [

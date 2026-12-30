@@ -81,7 +81,7 @@ async function draw(s) {
   c.fillStyle = "#f4f3ef"; c.fillRect(0, 0, W, height);
   for (const step of steps) step();
   c.fillStyle = "#f7931a"; c.fillRect(0, top, W, foot);
-  const name = await logo("#121212"); c.drawImage(name, PAD, top + 48, 364, 364 * name.height / name.width);
+  const name = await logo("#121212"); c.drawImage(name, PAD, top + 40, 320, 320 * name.height / name.width);
   font(30); c.fillStyle = "#4a3008"; c.fillText("@ohxiyu", PAD, top + 164);
   // 微信里图片不能点，扫码回到这条新闻
   const qr = qrcode(0, "M"); qr.addData(s.url); qr.make();
@@ -95,7 +95,7 @@ async function draw(s) {
 
 function build() {
   box = $(`<dialog class="sheet" aria-labelledby="sheet-t"><header><b id="sheet-t">分享这条新闻</b><button type="button" data-do="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-<div class="shot"><img alt=""></div><div class="acts"><button type="button" class="main" data-do="image">复制图片</button><a target="_blank" rel="noopener" aria-label="发到 X">发到${document.querySelector(".xi").outerHTML}</a><button type="button" data-do="link">复制链接</button></div><p role="status"></p></dialog>`);
+<div class="shot"><img alt=""></div><div class="acts"><button type="button" class="main" data-do="image">复制图片</button><a target="_blank" rel="noopener" aria-label="发到 X">发到<svg class="xi" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"/></svg></a><button type="button" data-do="link">复制链接</button></div><p role="status"></p></dialog>`);
   document.head.append($(`<style>${CSS}</style>`));
   document.body.append(box);
   const say = (text) => (box.querySelector("p").textContent = text);
