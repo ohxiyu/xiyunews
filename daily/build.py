@@ -169,7 +169,7 @@ def when(d: dict) -> tuple:
     return t.month, t.day, "周" + "一二三四五六日"[t.weekday()]
 
 
-def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str = "", styles: tuple = ()) -> str:
+def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str = "", styles: tuple = (), foot: str = f"<footer>{FOOT}</footer>\n") -> str:
     """所有页面共用的外壳。"""
     css = "".join((ROOT / f).read_text("utf-8") for f in ("ui/ui.css", "page.css", *styles))
     theme, script, logo = ((ROOT / f).read_text("utf-8").strip() for f in ("theme.js", "page.js", "logo.svg"))
@@ -182,8 +182,7 @@ def shell(title: str, desc: str, path: str, main: str, kind: str = "", data: str
 <style>{css}</style><script>{theme}</script>{data}</head>
 <body id="top"{kind}><header class="top"><a class="name" href="{"#top" if path == "/" else "/"}" aria-label="{NAME_ZH}">{logo}</a><nav><a href="https://www.xiyu.im/xiyu999.html">xiyu999</a><a href="/feed.xml">RSS</a><a href="https://x.com/ohxiyu" rel="noopener" target="_blank" aria-label="在 X 上关注 @ohxiyu" title="在 X 上关注 @ohxiyu">{X}</a></nav></header>
 <main>{main}</main>
-<footer>{FOOT}</footer>
-<script>{script}</script></body></html>"""
+{foot}<script>{script}</script></body></html>"""
 
 
 def story_page(d: dict, s: dict) -> str:
@@ -227,7 +226,12 @@ def build(src: Path, out: Path) -> int:
         return f'<section class="day" id="{d["date"]}"><header><h2>{m} 月 {dd} 日</h2><p>{week}，{n} 条</p><nav aria-label="其他日期">{others}</nav></header><div class="grid">{body}</div></section>'
 
     desc = "；".join(s["title"] for s in days[0]["stories"][:3])
-    page = shell(NAME_ZH, desc, "/", "".join(day(d, "") for d in days), "", machine.list_ld(days[0], "/"))
+    # 首页和 xiyuNews Desk 是同一个版面：宽屏左边滚动新闻、右边精选，手机上分两个标签。滚动新闻由 desk.js 载入，载入不了就只有精选
+    def home(tab, live=""):
+        tabs = "".join(f'<button type="button" data-tab="{name}">{label}</button>' for name, label in (("picks", "今日精选"), ("live", "滚动新闻")))
+        return f'<div class="work" data-tab="{tab}"><div class="tabs">{tabs}</div>{live}<div class="picks">{"".join(day(d, "") for d in days)}<footer>{FOOT}</footer></div></div>'
+    split = f'<script>{(ROOT / "split.js").read_text("utf-8").strip()}</script>'
+    page = shell(NAME_ZH, desc, "/", home("picks"), "", split + machine.list_ld(days[0], "/"), foot="")
 
     def day_page(n, d):
         """某一天的全部新闻。首页只放三天，更早的从这里看。"""
@@ -255,13 +259,13 @@ def build(src: Path, out: Path) -> int:
     lost = '<article class="story"><h1>这个页面不存在</h1><section><p>链接可能写错了，也可能已经下线。</p></section><div class="next"><a class="read" href="/">看最新新闻</a></div></article>'
     (out / "404.html").write_text(shell(f"页面不存在 | {NAME_ZH}", "这个页面不存在", "/404.html", lost, ' class="one"').replace("<title>", '<meta name="robots" content="noindex"><title>', 1), "utf-8")
     # xiyuNews Desk，滚动新闻面板。这里只有外壳，内容由 worker/src/desk.ts 填入
-    desk = shell(f"xiyuNews Desk | {NAME_ZH}", "", "/desk/", "<!--desk-->", styles=("desk.css",)).replace("<title>", '<meta name="robots" content="noindex"><title>', 1)
-    (out / "desk.html").write_text(desk.replace("</body>", f'<script>{(ROOT / "desk.js").read_text("utf-8")}</script></body>'), "utf-8")
+    desk = shell(f"xiyuNews Desk | {NAME_ZH}", "", "/desk/", home("live", "<!--desk-->"), "", split, styles=("desk.css",), foot="").replace("<title>", '<meta name="robots" content="noindex"><title>', 1)
+    (out / "desk.html").write_text(desk, "utf-8")
     (out / "legal").mkdir(exist_ok=True)
     for file, name in (("LICENSE", "software-license"), ("CONTENT-LICENSE.md", "content-rights"), ("THIRD_PARTY_NOTICES.md", "third-party-notices")):
         shutil.copy(ROOT.parent / file, out / f"legal/{name}.txt")
     shutil.copy(ROOT / "icon.svg", out / "assets/daily/icon.svg")
-    for file in ("ui/geist.woff2", "ui/qr.js", "share.js"):
+    for file in ("ui/geist.woff2", "ui/qr.js", "share.js", "desk.js"):
         shutil.copy(ROOT / file, out / "assets/daily" / Path(file).name)
     return len(days)
 
