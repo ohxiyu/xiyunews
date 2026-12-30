@@ -14,7 +14,7 @@
 | 摘要、背景、标题写法 | `profiles/<栏目>/enrichment.md` |
 | 每栏几条、总共几条 | `config.json` 的 `digest` |
 | 网页显示几天 | `build.py` 的 `KEEP` |
-| 配色和版面 | `page.css`，颜色在开头，与 [xiyu.im](https://www.xiyu.im/) 相同，两边要一起改 |
+| 配色和版面 | `page.css`（全站共用）、`home.css`（首页和 Desk）、`desk.css`（滚动新闻）、`cards.css`（日期页），颜色在开头，与 [xiyu.im](https://www.xiyu.im/) 相同，两边要一起改 |
 | 版权、联系、开发者页面的文字 | `pages/*.md` |
 | 给 AI 读的版本 | `machine.py`，生成 `llms.txt`、JSON 接口、每页的 Markdown 和结构化数据，内容与网页相同 |
 | 组件风格 | 直接改 `ui/ui.css`，由 Basecoat 1.5.2 精简而来。整页 CSS 加 JS 不超过 20,000 字节 |

@@ -81,7 +81,7 @@ async function draw(s) {
   c.fillStyle = "#f4f3ef"; c.fillRect(0, 0, W, height);
   for (const step of steps) step();
   c.fillStyle = "#f7931a"; c.fillRect(0, top, W, foot);
-  const name = await logo("#121212"); c.drawImage(name, PAD, top + 48, 364, 364 * name.height / name.width);
+  const name = await logo("#121212"); c.drawImage(name, PAD, top + 40, 320, 320 * name.height / name.width);
   font(30); c.fillStyle = "#4a3008"; c.fillText("@ohxiyu", PAD, top + 164);
   // 微信里图片不能点，扫码回到这条新闻
   const qr = qrcode(0, "M"); qr.addData(s.url); qr.make();

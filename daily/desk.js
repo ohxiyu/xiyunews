@@ -142,17 +142,12 @@ const copy = async (button) => {
   button.classList.toggle("ok", done);
   setTimeout(() => { button.textContent = "复制"; button.classList.remove("ok"); }, 1500);
 };
-// 宽屏时精选只列标题和正文，点一下就地展开分类、时间和背景
-const picks = work.querySelector(".picks");
-const unfold = (e) => {
-  const card = e.target.closest(".card");
-  if (!wide.matches || !card || e.target.closest("a") || String(getSelection())) return;
-  if (e.type === "keydown") { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); e.stopPropagation(); }
-  card.querySelector("h3").setAttribute("aria-expanded", card.classList.toggle("open"));
-};
-for (const name of picks.querySelectorAll(".card h3")) for (const [key, value] of [["role", "button"], ["tabindex", "0"], ["aria-expanded", "false"]]) name.setAttribute(key, value);
-picks.addEventListener("click", unfold);
-picks.addEventListener("keydown", unfold);
+// 精选用键盘也能展开，鼠标点的在 split.js
+for (const name of work.querySelectorAll(".pick h3")) for (const [key, value] of [["role", "button"], ["tabindex", "0"], ["aria-expanded", "false"]]) name.setAttribute(key, value);
+work.querySelector(".picks").addEventListener("keydown", (e) => {
+  if (!e.target.matches("h3") || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault(); e.stopPropagation(); e.target.click();
+});
 reader.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (button?.matches(".copy")) copy(button);

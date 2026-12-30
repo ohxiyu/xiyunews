@@ -7,7 +7,8 @@ lay();
 wide.addEventListener("change", lay);
 addEventListener("DOMContentLoaded", () => { if (document.querySelector(".desk")) live(); });
 addEventListener("click", (e) => {
-  const tab = e.target.closest(".tabs button")?.dataset.tab;
+  const pick = e.target.closest(".pick"), tab = e.target.closest(".tabs button")?.dataset.tab;
+  if (pick && !e.target.closest("a") && !String(getSelection())) pick.querySelector("h3").ariaExpanded = pick.classList.toggle("open");
   if (!tab) return;
   document.querySelector(".work").dataset.tab = tab;
   scrollTo({top: 0, behavior: "instant"});
