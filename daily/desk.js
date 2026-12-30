@@ -1,4 +1,4 @@
-// 原始新闻面板：筛选、分类、热点、右侧全文、复制、键盘操作、标出新到的和看过的、每分钟自动更新
+// xiyuNews Desk：筛选、分类、热点、右侧全文、复制、键盘操作、标出新到的和看过的、每分钟自动更新
 const desk = document.querySelector(".desk"), list = desk.querySelector("ol"), none = desk.querySelector(".none"), fresh = desk.querySelector(".fresh"), title = document.title;
 const [find, from] = desk.querySelectorAll(".find>*"), pane = desk.querySelector(".pane");
 const reader = desk.querySelector(".reader"), bar = desk.querySelector(".watch"), sources = desk.querySelector(".from"), wide = matchMedia("(min-width:1100px)");

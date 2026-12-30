@@ -5,7 +5,7 @@ import worker from "../src/index";
 import {daily} from "../src/schedule";
 import {group} from "../src/group";
 import {article, permitted} from "../src/page";
-import {amounts} from "../src/translate";
+import {amounts, needs} from "../src/translate";
 import {site, wantsMarkdown} from "../src/site";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -113,7 +113,7 @@ describe("定时", () => {
   });
 });
 
-describe("原始新闻面板", () => {
+describe("xiyuNews Desk", () => {
   const now = Date.parse("2026-12-28T04:00:00Z"); // 北京时间 12:00
   const secret = (map = {"/desk": "<main><!--desk--></main>"}) => ({...with_(map), DESK_PASSWORD: "长 password"}) as Env;
   const login = (password: string) => ({headers: {Authorization: "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode("me:" + password)))}});
@@ -357,6 +357,10 @@ describe("原始新闻面板", () => {
       ["US$2.5 trillion", "2.5万亿美元"], ["$10-12 million", "$10-12 million"], ["$5-billion-dollar", "$5-billion-dollar"], ["5M context", "5M context"], ["$76,000", "$76,000"]]) expect(amounts(english!).text).toBe(chinese);
   });
 
+  it("只有名字的标题可以不译，每个词都大写开头的普通标题必须译", () => {
+    expect(["Bitcoin Core 30.6", "Rage Weekly 52/26", "AI Teams With Direct Chat Lead Letta’s Inference Test", "Bank opens today", "https://bitcoincore.org/bin/bitcoin-core-30.6/"].map(needs)).toEqual([false, false, true, true, false]);
+  });
+
   it("打开着的页面来问有没有更新：没变回 204，变了回新页面，没密码照样拒绝", async () => {
     let text = item("One new thing", "https://g.com/1", "Mon, 28 Dec 2026 03:30:00 GMT");
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? text : ""))));
@@ -387,6 +391,24 @@ describe("原始新闻面板", () => {
     expect(html).toContain("<b>16.6亿美元</b>");
     const at = now, body = "";
     expect(group([{title: "Bitcoin price in 2027 and how much ground BTC could recover", source: "a", at, excerpt: body}, {title: "Ethereum price in 2027 and how much ground ETH could recover", source: "a", at, excerpt: body}, {title: "GOPAX resumes withdrawals after 52-day halt", source: "a", at, excerpt: body}, {title: "Korean Exchange GOPAX Reopens After 52-Day Halt", source: "b", at, excerpt: body}])).toEqual([[0], [1], [2, 3]]);
+  });
+
+  it("同一件事里有一家译好了，就不会因为又来一篇没译的变回英文", async () => {
+    let more = "", time = now;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const {host} = new URL(String(input));
+      return new Response(rss(host === "www.theblock.co" ? item("Mt. Gox moves $1.66 billion worth of bitcoin to fresh wallets", "https://l.com/1", "Mon, 28 Dec 2026 03:10:00 GMT", "Short") : host === "decrypt.co" ? more : ""));
+    }));
+    const stub = await use(ai()), e = {...secret(), DESK: env.DESK} as Env;
+    for (let i = 0; i < 3; i++) await round(stub, time += 600_000);
+    more = item("Mt. Gox-Linked Wallets Move $1.66 billion in Bitcoin", "https://l.com/2", "Mon, 28 Dec 2026 03:30:00 GMT", "Much longer body from Decrypt ".repeat(9));
+    await runInDurableObject(stub, (_, state) => { state.storage.kv.put("spent", {day: "2026-12-28", neurons: 9700}); });
+    for (let i = 0; i < 3; i++) await round(stub, time += 600_000);
+    const html = await page(time);
+    expect(html).toContain("1 件，2 条");
+    expect(html).toMatch(/<strong data-hot="2">译：Mt\. Gox moves/);
+    const data = await (await open(get("/desk/news.json"), e, true, time)).json() as {news: {title: string}[]};
+    expect(data.news[0]!.title).toMatch(/^译：Mt/);
   });
 
   it("页面在后台排好存着：没有新内容时不重排，翻乱写的日期也不会多占地方", async () => {
