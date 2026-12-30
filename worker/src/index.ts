@@ -1,7 +1,7 @@
 import {desk, open} from "./desk";
 import {ready} from "./github";
 import {daily} from "./schedule";
-import {site} from "./site";
+import {site, wantsMarkdown} from "./site";
 export {RecoveryGate} from "./archive";
 export {Desk} from "./desk";
 
@@ -21,9 +21,10 @@ export default {
       }
     }
     if (path === "/desk") return Response.redirect(new URL("/desk/", request.url).href, 308);
+    if (path === "/desk/index.md" || (path === "/desk/" && wantsMarkdown(request.headers.get("Accept")))) return open(request, env, "md", Date.now(), later);
     if (path === "/desk/" || path === "/desk.html") return open(request, env, "html", Date.now(), later);
     if (path === "/desk/list") return open(request, env, "list", Date.now(), later);
-    if (path === "/desk/news.json") return open(request, env, "json", Date.now(), later);
+    if (path === "/desk/news.json") return open(request, env, new URL(request.url).searchParams.get("hot") === "1" ? "hot" : "json", Date.now(), later);
     if (path === "/desk/full/" || path === "/desk/full") return desk(request, env);
     // 2026-12-30 之前发出去的分享链接
     const shared = /^\/desk\/s\/[\w-]+(\/news\.json)?\/?$/.exec(path);

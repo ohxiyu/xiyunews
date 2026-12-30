@@ -59,14 +59,14 @@ def test_search_results_support_background_only_and_urls_never_count(block, allo
     class Enricher:
         async def _complete_model(self, model, *, user, validator=None, **rest):
             validator(rest["draft"])
-            return "ok"
+            return rest["draft"]
 
     engine.guard(SimpleNamespace(ContentEnricher=Enricher, GeneratedArtifact=Artifact))
     user = "Title: x\n\n# Source content\n\n约 63 亿美元\n\n# Tool results\n\n[a](https://a.com/45000000000): 另一案涉及 630 亿美元"
 
     def run(text):
         draft = Artifact(title="x", blocks=[SimpleNamespace(id=block, content=text)])
-        return asyncio.run(Enricher()._complete_model(Artifact, user=user, draft=draft))
+        return "ok" if asyncio.run(Enricher()._complete_model(Artifact, user=user, draft=draft)) is draft else ""
 
     assert run("约 63 亿美元") == "ok"
     with pytest.raises(ValueError):
@@ -76,6 +76,52 @@ def test_search_results_support_background_only_and_urls_never_count(block, allo
     else:
         with pytest.raises(ValueError):
             run("约 630 亿美元")
+
+
+def checked(answer, **blocks):
+    """让核对的模型回答 answer，返回剩下的内容。"""
+    class Artifact(SimpleNamespace):
+        pass
+
+    class Enricher:
+        asked = ""
+
+        async def _complete_model(self, model, *, user, validator=None, **rest):
+            return Artifact(title="比特币核心发布 v31.4 版本", blocks=[SimpleNamespace(id=k, content=v) for k, v in blocks.items()])
+
+        async def _complete(self, *, system, user, temperature):
+            Enricher.asked = user
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+    engine.guard(SimpleNamespace(ContentEnricher=Enricher, GeneratedArtifact=Artifact))
+    result = asyncio.run(Enricher()._complete_model(Artifact, user="Title: x\nAnalysis summary: AI 写的\n\n# Source content\n\nBitcoin Core version 31.4 is now available"))
+    return {b.id: b.content for b in result.blocks}, Enricher.asked
+
+
+def claims(*found):
+    return "好的：" + json.dumps({"unsupported": [{"block": b, "sentence": s, "why": "x"} for b, s in found]}, ensure_ascii=False)
+
+
+def test_plain_large_numbers_need_a_source_too():
+    assert engine.unsupported("为减半（区块高度 840,000）做准备", "Bitcoin Core version 31.4 is now available") == ["840,000"]
+    assert engine.unsupported("区块 1050000，2028 年，转走 5951 枚", "block 1,050,000; 5,951 BTC") == []
+
+
+def test_sentences_the_source_never_wrote_are_removed(capsys):
+    summary, watch = "比特币核心团队发布了 v31.4 版本。该版本是为即将到来的减半做准备的关键升级。", "下一次减半预计将在 2028 年发生。"
+    left, asked = checked(claims(("summary", "该版本是为即将到来的减半做准备的关键升级"), ("watch", watch)), summary=summary, background="上一版是 v31.3。", watch=watch)
+    assert left == {"summary": "比特币核心团队发布了 v31.4 版本。", "background": "上一版是 v31.3。"}
+    assert "AI 写的" not in asked and watch in asked and "来源没写，已删" in capsys.readouterr().out
+
+
+def test_fact_check_never_empties_a_story_or_stops_the_edition(capsys):
+    text = {"summary": "第一句话在这里。第二句话在这里。", "watch": "接下来的事情。"}
+    assert checked(claims(("summary", "第一句话在这里。第二句话在这里。")), **text)[0] == {"summary": "第一句话在这里。", "watch": "接下来的事情。"}
+    for answer in (claims(), claims(("summary", "对不上的句子"), ("title", "比特币核心发布")), "抱歉", '{"unsupported": 3}', RuntimeError("boom")):
+        assert checked(answer, **text)[0] == text
+    assert "没能逐句核对" in capsys.readouterr().out
 
 
 EDITION = "## 加密\n\n### [{0}](https://a.com/x) ⭐️ 9.0/10\n\n{0}的正文\n\nrss · A\n"

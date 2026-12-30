@@ -412,6 +412,20 @@ describe("xiyuNews Desk", () => {
     expect(html).toContain("2 件，3 条");
     expect(html).toMatch(/data-s="Decrypt\|The Block"[^>]*data-hot="2"[^>]*><time>11:10<\/time><i>2<\/i>/);
     expect(html).toContain("<b>16.6亿美元</b>");
+    // 给 agent 的精简版：只要热点、只要前几件、Markdown
+    const e = {...secret(), DESK: env.DESK} as Env, when = now + 90 * 60_000;
+    const news = async (path: string, kind: "json" | "hot") => (await (await open(get(path), e, kind, when)).json() as {news: {sources: number; title: string}[]}).news;
+    expect((await news("/desk/news.json", "json")).map(n => n.sources)).toEqual([1, 2]);
+    expect((await news("/desk/news.json?hot=1", "hot")).map(n => n.sources)).toEqual([2]);
+    expect((await news("/desk/news.json?limit=1", "json")).map(n => n.title)).toEqual(["译：Vietnam grants first exchange license"]);
+    expect(await news("/desk/news.json?limit=-3", "json")).toHaveLength(2);
+    const md = await open(get("/desk/index.md"), e, "md", when), text = await md.text();
+    expect(md.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
+    expect(text).toMatch(/## 热点（几家都在报）\n\n- \*\*译：Mt\. Gox[^]*2 家在报[^]*\[Decrypt\]\(https:\/\/h\.com\/3\)[^]*## 最新\n\n- \*\*译：Vietnam/);
+    const asked = async (path: string, init?: RequestInit) => { const answer = await worker.fetch!(get(path, init) as never, e as never); await answer.text(); return answer.headers.get("Content-Type"); };
+    expect(await asked("/desk/", {headers: {Accept: "text/markdown"}})).toContain("markdown");
+    expect(await asked("/desk/", {headers: {Accept: "text/html,*/*"}})).toContain("html");
+    expect(await asked("/desk/index.md")).toContain("markdown");
     const at = now, body = "";
     expect(group([{title: "Bitcoin price in 2027 and how much ground BTC could recover", source: "a", at, excerpt: body}, {title: "Ethereum price in 2027 and how much ground ETH could recover", source: "a", at, excerpt: body}, {title: "GOPAX resumes withdrawals after 52-day halt", source: "a", at, excerpt: body}, {title: "Korean Exchange GOPAX Reopens After 52-Day Halt", source: "b", at, excerpt: body}])).toEqual([[0], [1], [2, 3]]);
   });

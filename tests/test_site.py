@@ -236,9 +236,10 @@ def test_documented_ai_addresses_all_exist(tmp_path):
         text = (out / name).read_text("utf-8")
         for path in re.findall(r"https://xiyu\.news(/[\w./-]*)(?![\w{])", text):
             target = out / path.strip("/")
-            assert target.is_file() or (target / "index.html").is_file() or "YYYY" in path or "DATE" in path, (name, path)
+            assert path.startswith("/desk/") or target.is_file() or (target / "index.html").is_file() or "YYYY" in path or "DATE" in path, (name, path)
     spec = json.loads((out / "openapi.json").read_text("utf-8"))
-    for path in spec["paths"]:
+    assert "/desk/news.json" in spec["paths"] and "/desk/news.json" in (out / "llms.txt").read_text("utf-8")  # 由 worker/src/desk.ts 生成
+    for path in [p for p in spec["paths"] if not p.startswith("/desk/")]:
         assert (out / path.lstrip("/").replace("{date}", "2026-12-27")).is_file()
     fields = set(json.loads((out / "api/latest.json").read_text("utf-8"))["items"][0])
     assert fields <= set(re.findall(r'"(\w+)"', json.dumps(spec)))
