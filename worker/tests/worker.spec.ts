@@ -367,11 +367,12 @@ describe("xiyuNews Desk", () => {
     expect(read.news).toHaveLength(1);
     expect(read.news[0]).toMatchObject({title: "译：Bank opens today", time: "2026-12-28T11:30:00+08:00", sources: 1, articles: [{url: "https://j.com/1", original_title: "Bank opens today"}]});
     expect(read.news[0]!.summary.length).toBeLessThan(145);
-    for (const [path, to] of [["/desk/s/abc123", "/desk/"], ["/desk/s/abc123/news.json", "/desk/news.json"]]) {
+    for (const [path, to] of [["/desk/s/abc123", "/"], ["/desk/s/abc123/news.json", "/desk/news.json"], ["/desk", "/"], ["/desk.html", "/"]]) {
       const moved = await worker.fetch!(get(path!) as never, e as never);
       expect([moved.status, new URL(moved.headers.get("Location")!).pathname]).toEqual([308, to]);
     }
-    expect((await worker.fetch!(get("/desk/") as never, e as never)).status).toBe(200);
+    const moved = await worker.fetch!(get("/desk/?q=韩国") as never, e as never);
+    expect(moved.headers.get("Location")).toBe("https://xiyu.news/?q=%E9%9F%A9%E5%9B%BD");
     expect((await worker.fetch!(get("/desk/full/") as never, e as never)).status).toBe(401);
   });
 
@@ -424,7 +425,6 @@ describe("xiyuNews Desk", () => {
     expect(text).toMatch(/## 热点（几家都在报）\n\n- \*\*译：Mt\. Gox[^]*2 家在报[^]*\[Decrypt\]\(https:\/\/h\.com\/3\)[^]*## 最新\n\n- \*\*译：Vietnam/);
     const asked = async (path: string, init?: RequestInit) => { const answer = await worker.fetch!(get(path, init) as never, e as never); await answer.text(); return answer.headers.get("Content-Type"); };
     expect(await asked("/desk/", {headers: {Accept: "text/markdown"}})).toContain("markdown");
-    expect(await asked("/desk/", {headers: {Accept: "text/html,*/*"}})).toContain("html");
     expect(await asked("/desk/index.md")).toContain("markdown");
     const at = now, body = "";
     expect(group([{title: "Bitcoin price in 2027 and how much ground BTC could recover", source: "a", at, excerpt: body}, {title: "Ethereum price in 2027 and how much ground ETH could recover", source: "a", at, excerpt: body}, {title: "GOPAX resumes withdrawals after 52-day halt", source: "a", at, excerpt: body}, {title: "Korean Exchange GOPAX Reopens After 52-Day Halt", source: "b", at, excerpt: body}])).toEqual([[0], [1], [2, 3]]);
