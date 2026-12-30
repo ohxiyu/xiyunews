@@ -37,7 +37,8 @@ export type Stats = {items: number; waiting: number; longer: number; pages: numb
 const known = (status: Status) => SOURCES.some(source => source.name === status.name);
 const SPENT = "今天的免费额度用完了";
 
-type Page = {body: Uint8Array; version: string; json: string};
+export type Kind = "html" | "list" | "json";
+type Page = {version: string} & Record<Kind, Uint8Array>;
 
 export class Desk extends DurableObject<Env> {
   private sql = this.ctx.storage.sql;
@@ -216,7 +217,7 @@ export class Desk extends DurableObject<Env> {
   private trouble(): Trouble { return this.ctx.storage.kv.get<Trouble>("translate") ?? {error: "", down: ""}; }
 
   /** 归类和排版很费计算，免费版的网页请求只有 10 毫秒，所以放在这里做，做好了存着 */
-  async page(asked: string | null, have: string | null, now: number, guest = false, json = false): Promise<Response> {
+  async page(asked: string | null, have: string | null, now: number, guest = false, kind: Kind = "html"): Promise<Response> {
     const day = lastDays(now).find(d => d === asked), key = `${Math.floor(now / 600_000)} ${day ?? "now"}${guest ? " guest" : ""}`;
     for (const old of this.pages.keys()) if (old.split(" ")[0] !== key.split(" ")[0]) this.pages.delete(old);
     let page = this.pages.get(key);
@@ -225,8 +226,7 @@ export class Desk extends DurableObject<Env> {
       this.pages.set(key, page);
       page.catch(() => this.pages.delete(key));
     }
-    const {body, version, json: data} = await page;
-    if (json) return new Response(data, {headers: {...HEADERS, "Access-Control-Allow-Origin": "*", "Content-Type": "application/json; charset=utf-8"}});
+    const {version, [kind]: body} = await page;
     return have === version ? new Response(null, {status: 204, headers: HEADERS}) : new Response(body, {headers: {...HEADERS, "X-Version": version}});
   }
 
@@ -272,6 +272,8 @@ async function allowed(request: Request, password: string): Promise<boolean> {
 
 const HEADERS = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "Content-Type": "text/html; charset=utf-8",
   "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
+
+const JSON_HEADERS = {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json; charset=utf-8"};
 
 /** 站长自己的全文版 /desk/full/：只核对密码，页面由 Desk 排好直接转出去 */
 export async function desk(request: Request, env: Env, now = Date.now()): Promise<Response> {
@@ -320,9 +322,9 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   const bad = status.filter(s => s.error), checked = Math.max(0, ...status.map(s => s.checked));
   const names = [...count].sort((a, b) => b[1] - a[1]), failures = bad.map(s => `${label(s.name)}（${esc(s.error)}）`).join("、");
   // 屏幕够宽时三栏：左边分类，中间列表，右边全文；窄屏依次往下排
-  const body = `<section class="desk"><div class="side"><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${names.map(([name, n]) => `<option value="${esc(name)}" data-count="${n}">${label(name)}</option>`).join("")}</select></form>
+  const body = `<section class="desk"><div class="side"><form class="find" role="search"><input type="search" placeholder="筛选" aria-label="筛选标题和正文，中英文都行"><select aria-label="来源"><option value="">全部来源</option>${names.map(([name, n]) => `<option value="${esc(name)}" data-count="${n}">${label(name)}</option>`).join("")}</select><button type="button" class="again">刷新</button></form>
 <div class="watch" role="toolbar" aria-label="分类"></div><h3>日期</h3><nav aria-label="日期"><a href="?"${day ? "" : ' aria-current="page"'}>近 24 小时</a>${days.map(d => `<a href="?d=${d}"${d === day ? ' aria-current="page"' : ""}>${short(d)} <i>${week(d)}</i></a>`).join("")}</nav><h3>来源</h3><div class="from" role="toolbar" aria-label="来源"></div></div>
-<div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button></header>
+<div class="pane"><header><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : "近 24 小时"}</h2><p>${events.length} 件，${items.length} 条</p><button type="button" class="fresh" hidden></button><button type="button" class="again">刷新</button></header>
 <ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>没有符合的内容</p></div>
 <aside class="reader" aria-label="全文"></aside>
 <div class="state"><p class="live"></p><p>${guest ? "" : checked ? `${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>`}<details class="keys"><summary>快捷键</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 关闭全文或清除筛选</details></div></section>`;
@@ -339,19 +341,32 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
         articles: event.map(item => ({source: LABEL[item.source] ?? item.source, url: item.url, time: stamp(item.at), original_title: item.title}))};
     }),
   }) : "";
-  return {version, json, body: new TextEncoder().encode(shell.replace("<!--desk-->", () => body.replace("<section ", `<section data-v="${version}"${guest ? " data-open" : ""} `)))};
+  const section = body.replace("<section ", `<section data-v="${version}"${guest ? " data-open" : ""} `), bytes = (text: string) => new TextEncoder().encode(text);
+  return {version, json: bytes(json), list: bytes(section), html: bytes(shell.replace("<!--desk-->", () => section))};
 }
 
-/** 公开版：不用密码，只有标题和摘要；/desk/news.json 是同样内容的数据版。每分钟最多问 Desk 一次，人多也不多耗免费额度。 */
-export async function open(request: Request, env: Env, json = false, now = Date.now()): Promise<Response> {
+const refreshing = new Set<string>();
+
+/** 公开版：不用密码，只有标题和摘要。首页用 list，只含滚动新闻那一块；/desk/news.json 是同样内容的数据版。
+    存一份在离读者近的机房，满一分钟就在后台换新的，读者不用等；?fresh 是读者点了刷新，等新的。人多也不多耗免费额度。 */
+export async function open(request: Request, env: Env, kind: Kind = "html", now = Date.now(), later: (work: Promise<unknown>) => void = () => {}): Promise<Response> {
   const query = new URL(request.url).searchParams, day = lastDays(now).find(d => d === query.get("d")) ?? "";
-  const key = `https://xiyu.news/desk/cache/${Math.floor(now / 60_000)}/${day || "now"}/${json}`, cache = caches.default;
-  let page = await cache.match(key);
-  if (!page) {
-    const made = await env.DESK.getByName("main").page(day, null, now, true, json);
-    page = new Response(made.body, made);
-    page.headers.set("Cache-Control", "public, max-age=60");
+  const key = `https://xiyu.news/desk/cache/${env.CF_VERSION_METADATA?.id ?? "local"}/${day || "now"}/${kind}`, cache = caches.default;
+  const make = async (): Promise<Response> => {
+    const made = await env.DESK.getByName("main").page(day, null, now, true, kind), page = new Response(made.body, made);
+    page.headers.set("Cache-Control", "public, max-age=600");
+    page.headers.set("X-Made", String(now));
     await cache.put(key, page.clone());
+    return page;
+  };
+  let page = await cache.match(key);
+  const age = page ? Math.abs(now - Number(page.headers.get("X-Made"))) : Infinity;
+  if (!page || age > 600_000 || (query.has("fresh") && age >= 60_000)) page = await make();
+  else if (age >= 60_000 && !refreshing.has(key)) {
+    refreshing.add(key);
+    later(make().catch(error => console.error("desk: " + String(error))).finally(() => refreshing.delete(key)));
   }
-  return !json && query.get("have") === page.headers.get("X-Version") ? new Response(null, {status: 204, headers: HEADERS}) : page;
+  // 从缓存取出的页面，Cloudflare 会让浏览器再存 4 小时，读者就看不到新消息，所以重写成不许存
+  const headers = {...HEADERS, "X-Version": page.headers.get("X-Version") ?? "", ...(kind === "json" ? JSON_HEADERS : {})};
+  return kind !== "json" && query.get("have") === headers["X-Version"] ? new Response(null, {status: 204, headers}) : new Response(page.body, {headers});
 }

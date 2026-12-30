@@ -336,7 +336,7 @@ describe("xiyuNews Desk", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("Bank opens today", "https://j.com/1", "Mon, 28 Dec 2026 03:30:00 GMT", full.replaceAll("<", "&lt;")) : ""))));
     const stub = await use(ai((title, text) => `译：${title}\n\n${text.split("\n").map(x => "译：" + x).join("\n")}`)), at = now + 1200_000, e = {...secret(), DESK: env.DESK} as Env;
     for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
-    const response = await open(get("/desk/"), e, false, at), html = await response.text();
+    const response = await open(get("/desk/"), e, "html", at), html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain("<h3>译：Bank opens today</h3>");
     expect(html).toContain("摘要，全文请看原文");
@@ -345,10 +345,24 @@ describe("xiyuNews Desk", () => {
     expect(html).not.toMatch(/Part [1-4]|个来源正常/);
     expect(await page(at)).toContain("Part 4");
     const version = /data-v="([0-9a-f]{16})"/.exec(html)![1]!, asked = vi.spyOn(env.DESK, "getByName");
-    expect((await open(get("/desk/?have=" + version), e, false, at)).status).toBe(204);
-    expect(await (await open(get("/desk/?d=乱写&x=1"), e, false, at)).text()).toBe(html);
+    expect((await open(get("/desk/?have=" + version), e, "html", at)).status).toBe(204);
+    expect(await (await open(get("/desk/?d=乱写&x=1"), e, "html", at)).text()).toBe(html);
     expect(asked).not.toHaveBeenCalled();
-    const data = await open(get("/desk/news.json"), e, true, at), read = await data.json() as {news: {summary: string}[]};
+    // 满一分钟：先给手里的，后台换新；点刷新就等新的；浏览器一律不许存
+    const work: Promise<unknown>[] = [], later = (promise: Promise<unknown>) => { work.push(promise); };
+    const old = await open(get("/desk/"), e, "html", at + 90_000, later);
+    expect(old.headers.get("Cache-Control")).toBe("private, no-store");
+    await old.text();
+    expect(work).toHaveLength(1);
+    await Promise.all(work);
+    expect(asked).toHaveBeenCalledTimes(1);
+    await (await open(get("/desk/?fresh"), e, "html", at + 100_000, later)).text();
+    expect(asked).toHaveBeenCalledTimes(1);
+    await (await open(get("/desk/?fresh"), e, "html", at + 160_000, later)).text();
+    expect(asked).toHaveBeenCalledTimes(2);
+    const list = await (await worker.fetch!(get("/desk/list") as never, e as never)).text();
+    expect(list).toMatch(/^<section data-v="[0-9a-f]{16}" data-open class="desk">[^]*<\/section>$/);
+    const data = await open(get("/desk/news.json"), e, "json", at), read = await data.json() as {news: {summary: string}[]};
     expect(data.headers.get("Content-Type")).toContain("application/json");
     expect(read.news).toHaveLength(1);
     expect(read.news[0]).toMatchObject({title: "译：Bank opens today", time: "2026-12-28T11:30:00+08:00", sources: 1, articles: [{url: "https://j.com/1", original_title: "Bank opens today"}]});
@@ -416,7 +430,7 @@ describe("xiyuNews Desk", () => {
     const html = await page(time);
     expect(html).toContain("1 件，2 条");
     expect(html).toMatch(/<strong data-hot="2">译：Mt\. Gox moves/);
-    const data = await (await open(get("/desk/news.json"), e, true, time)).json() as {news: {title: string}[]};
+    const data = await (await open(get("/desk/news.json"), e, "json", time)).json() as {news: {title: string}[]};
     expect(data.news[0]!.title).toMatch(/^译：Mt/);
   });
 
