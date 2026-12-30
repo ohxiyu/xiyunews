@@ -243,6 +243,15 @@ describe("xiyuNews Desk", () => {
     expect(await page(now + 1200_000)).toContain("<h3>译：Bank opens today</h3><p>译：The bank opens today</p>");
   });
 
+  it("标题只有金额变成中文不算译好，要重试", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("Solana ETFs in 2026: From $1.91 Billion Peak to Year-End Slump", "https://m.com/1", "Mon, 28 Dec 2026 03:30:00 GMT", "Funds fell") : ""))));
+    let asked = 0;
+    const run = ai((title, text) => asked++ ? `译：${title}${text}` : `${title}\n\n译：${text}`), stub = await use(run);
+    for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(await page(now + 1200_000)).toContain("<h3>译：Solana ETFs in 2026: From <b>19.1亿美元</b>");
+  });
+
   it("一直译不出中文才显示原文", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("Fund raises new money", "https://b.com/2", "Mon, 28 Dec 2026 03:30:00 GMT", "Led by A") : ""))));
     const run = ai((title, text) => title + "\n" + text), stub = await use(run);

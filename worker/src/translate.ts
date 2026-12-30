@@ -69,7 +69,9 @@ export async function translate(ai: Ai, title: string, text: string, spend: (neu
   }
   const flat = (out.title + out.text).replace(/[\s,]/g, "");
   if (!out.title || (text && !out.text)) throw new Error(`译文缺了${out.title ? "正文" : "标题"}`);
-  for (const [from, to] of [[title, out.title], [text, out.text]]) if (needs(from!) && !/\p{Script=Han}/u.test(to!)) throw new Error("译文不是中文");
+  // 金额是程序换成中文的，不能算作译过
+  const plain = (to: string) => [...head.fixed, ...body.fixed].reduce((rest, amount) => rest.replaceAll(amount, ""), to);
+  for (const [from, to] of [[title, out.title], [text, out.text]]) if (needs(from!) && !/\p{Script=Han}/u.test(plain(to!))) throw new Error("译文不是中文");
   if (text.length > 400 && out.text.length < text.length / 5) throw new Error("译文太短，可能漏译");
   const lost = [...new Set([...head.fixed, ...body.fixed])].filter(amount => !flat.includes(amount));
   if (lost.length && attempt < 3) throw new Error("译文漏了数字 " + lost[0]);
