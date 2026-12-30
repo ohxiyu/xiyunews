@@ -219,7 +219,7 @@ const apply = () => {
   fresh.hidden = true;
   start();
   remember(false);
-  live(`每${isPublic ? " 5 " : ""}分钟自动更新。`);
+  live("");
   if (focus.size) rows.find((li) => links(li).some((url) => focus.has(url)))?.querySelector(".line").focus({preventScroll: true});
   if (document.hidden && recent.length) document.title = `(${arrived += recent.length}) ${title}`;
 };
@@ -229,7 +229,7 @@ const check = async () => {
     url.searchParams.set("have", (waiting ?? desk).dataset.v);
     const answer = await fetch(url);
     if (!answer.ok) throw new Error(answer.status);
-    live(`每${isPublic ? " 5 " : ""}分钟自动更新。`);
+    live("");
     if (answer.status === 204) return;
     const next = new DOMParser().parseFromString(await answer.text(), "text/html").querySelector(".desk");
     if (!next) throw new Error("没有内容");
@@ -248,6 +248,5 @@ from.addEventListener("change", arrange);
 start();
 remember(true);
 fresh.addEventListener("click", () => { apply(); pane.scrollTop = 0; scrollTo({top: 0}); });
-live(`每${isPublic ? " 5 " : ""}分钟自动更新。`);
 setInterval(() => { if (!isPublic || !document.hidden) check(); }, isPublic ? 300000 : 60000); // 公开版看的人多，少问一些
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { arrived = 0; document.title = title; check(); } });
