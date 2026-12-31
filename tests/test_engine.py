@@ -100,8 +100,8 @@ def checked(answer, **blocks):
     return {b.id: b.content for b in result.blocks}, Enricher.asked
 
 
-def claims(*found):
-    return "好的：" + json.dumps({"unsupported": [{"block": b, "sentence": s, "why": "x"} for b, s in found]}, ensure_ascii=False)
+def claims(*found, quote=""):
+    return "好的：" + json.dumps({"sentences": [{"block": b, "sentence": s, "quote": quote, "missing": "x"} for b, s in found]}, ensure_ascii=False)
 
 
 def test_plain_large_numbers_need_a_source_too():
@@ -109,19 +109,35 @@ def test_plain_large_numbers_need_a_source_too():
     assert engine.unsupported("区块 1050000，2028 年，转走 5951 枚", "block 1,050,000; 5,951 BTC") == []
 
 
-def test_sentences_the_source_never_wrote_are_removed(capsys):
-    summary, watch = "比特币核心团队发布了 v31.4 版本。该版本是为即将到来的减半做准备的关键升级。", "下一次减半预计将在 2028 年发生。"
-    left, asked = checked(claims(("summary", "该版本是为即将到来的减半做准备的关键升级"), ("watch", watch)), summary=summary, background="上一版是 v31.3。", watch=watch)
-    assert left == {"summary": "比特币核心团队发布了 v31.4 版本。", "background": "上一版是 v31.3。"}
-    assert "AI 写的" not in asked and watch in asked and "来源没写，已删" in capsys.readouterr().out
+def test_invented_background_and_predictions_are_removed_but_the_body_never_is(capsys):
+    summary, watch = "比特币核心团队发布了 v31.4 版本。该版本是为即将到来的减半做准备。", "下一次减半预计将在 2028 年发生。"
+    left, asked = checked(claims(("summary", "该版本是为即将到来的减半做准备。"), ("watch", watch), ("background", "第二句是编的")), summary=summary, background="上一版是 v31.3。第二句是编的。", watch=watch)
+    assert left == {"summary": summary, "background": "上一版是 v31.3。"}
+    log = capsys.readouterr().out
+    assert "AI 写的" not in asked and watch in asked and "来源没写，已删" in log and "来源可能没写，没有删" in log
 
 
-def test_fact_check_never_empties_a_story_or_stops_the_edition(capsys):
-    text = {"summary": "第一句话在这里。第二句话在这里。", "watch": "接下来的事情。"}
-    assert checked(claims(("summary", "第一句话在这里。第二句话在这里。")), **text)[0] == {"summary": "第一句话在这里。", "watch": "接下来的事情。"}
-    for answer in (claims(), claims(("summary", "对不上的句子"), ("title", "比特币核心发布")), "抱歉", '{"unsupported": 3}', RuntimeError("boom")):
+def test_a_sentence_with_a_source_quote_stays_and_errors_change_nothing(capsys):
+    text = {"summary": "第一句话在这里。", "background": "发行量不超过 100 亿美元的可选州级监管。", "watch": "接下来的事情。"}
+    for answer in (claims(("background", text["background"]), ("watch", text["watch"]), quote="no more than $10 billion"), claims(), claims(("watch", "对不上的句子")), "抱歉", '{"sentences": 3}', RuntimeError("boom")):
         assert checked(answer, **text)[0] == text
     assert "没能逐句核对" in capsys.readouterr().out
+
+
+def test_the_exam_counts_both_kinds_of_mistake(capsys):
+    cases = json.loads((Path(engine.__file__).parent / "claims.json").read_text("utf-8"))
+    assert all(set(c["invented"]) <= {s for text in c["draft"].values() for s in engine.SENTENCE.findall(text)} for c in cases)
+    bad = [s for c in cases for s in c["invented"]]
+
+    def answering(*sentences):
+        async def ask(**_):
+            return claims(*(("watch", s) for s in sentences))
+        return ask
+
+    asyncio.run(engine.exam(answering(*bad)))
+    assert "考题：错 0 句" in capsys.readouterr().out
+    asyncio.run(engine.exam(answering()))
+    assert f"考题：错 {len(bad)} 句" in capsys.readouterr().out
 
 
 EDITION = "## 加密\n\n### [{0}](https://a.com/x) ⭐️ 9.0/10\n\n{0}的正文\n\nrss · A\n"
