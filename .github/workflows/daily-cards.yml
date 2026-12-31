@@ -55,6 +55,7 @@ jobs:
         if: steps.plan.outputs.run == 'true'
         env:
           SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
+          EXAM: ${{ inputs.preview }}
         run: |
           set -o pipefail
           bash daily/run.sh .daily-data 2>&1 | tee edition.log
