@@ -1,6 +1,6 @@
 import {env, runDurableObjectAlarm, runInDurableObject} from "cloudflare:test";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {desk, open, type Desk} from "../src/desk";
+import {counted, desk, open, type Desk} from "../src/desk";
 import worker from "../src/index";
 import {daily} from "../src/schedule";
 import {group} from "../src/group";
@@ -501,6 +501,20 @@ describe("xiyuNews Desk", () => {
     const busy = await open(get("/desk/news.json?q=别的"), e, "json", at + 1200_000);
     expect(busy.status).toBe(429);
     await busy.text();
+  });
+
+  it("只数次数：认自己网页发的，写法不对和刷得太多的不记，只有全文版看得到", async () => {
+    const e = {...secret(), DESK: env.DESK} as Env, day = Date.UTC(2027, 5, 1, 4);
+    const send = async (body: string, headers: Record<string, string> = {Origin: "https://xiyu.news"}, method = "POST") => (await counted(get("/count", {method, headers, ...(method === "POST" ? {body} : {})}), e, day)).status;
+    expect([await send("open home"), await send("open page"), await send("open home"), await send("follow page"), await send("share home")]).toEqual([204, 204, 204, 204, 204]);
+    expect([await send("open home", {Origin: "https://evil.example"}), await send("open home", {}), await send("open desk"), await send("x".repeat(500)), await send("", {}, "GET")]).toEqual([400, 400, 400, 400, 400]);
+    const stub = env.DESK.getByName("main"), read = () => runInDurableObject(stub, desk => desk.counts(day));
+    expect(await read()).toEqual([["2027-06-01", {"open home": 2, "open page": 1, "follow page": 1, "share home": 1}]]);
+    for (let i = 0; i < 300; i++) await stub.count("open home", day + 60_000);
+    expect((await read())[0]![1]["open home"]).toBe(202);
+    const full = await (await stub.page(null, null, day, false)).text(), open = await (await stub.page(null, null, day, true)).text();
+    expect(full).toContain("近 14 天次数");
+    expect(open).not.toContain("近 14 天次数");
   });
 
   it("日期只接受最近七天", async () => {
