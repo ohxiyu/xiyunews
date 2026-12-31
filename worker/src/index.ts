@@ -1,4 +1,4 @@
-import {desk, open} from "./desk";
+import {counted, desk, open} from "./desk";
 import {ready} from "./github";
 import {daily} from "./schedule";
 import {site, wantsMarkdown} from "./site";
@@ -23,6 +23,7 @@ export default {
     if (path === "/desk/index.md" || (path === "/desk/" && wantsMarkdown(request.headers.get("Accept")))) return open(request, env, "md", Date.now(), later);
     // 2026-12-30 起和首页是同一页，日期和搜索词一起带过去
     if (["/desk", "/desk/", "/desk.html"].includes(path)) return Response.redirect(new URL("/" + search, request.url).href, 308);
+    if (path === "/count") return counted(request, env);
     if (path === "/desk/list") return open(request, env, "list", Date.now(), later);
     if (path === "/desk/news.json") return open(request, env, new URL(request.url).searchParams.get("hot") === "1" ? "hot" : "json", Date.now(), later);
     if (path === "/desk/full/" || path === "/desk/full") return desk(request, env);

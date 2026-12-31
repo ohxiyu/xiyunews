@@ -21,6 +21,7 @@ const AGAIN = -3; // 等着译全文：旧译文先留着，tries 从 -3 数起�
 const RECENT = 36 * 3600_000; // 只给一天半以内的补全文
 const REST = 2 * 3600_000, SHUT = 86400_000; // 来源嫌太频繁就歇 2 小时；网站不让取全文就过一天再问
 const FOUND = 100, SEARCHES = 60; // 搜索最多列 100 条；所有人加起来每分钟最多搜 60 次，免得读取额度被人刷光
+const COUNTS = 200; // 每分钟最多记这么多次，免得有人刷数字也刷掉写入额度
 const PATIENCE = 20 * 60_000; // 翻译停了的时候，等过 20 分钟就先显示原文
 const AGENT = {"User-Agent": "xiyu.news/1.0 (+https://xiyu.news/contact/)"};
 // 面板上显示的来源名
@@ -34,6 +35,7 @@ const SOURCES = [
 ];
 type Row = Item & {source: string; seen: number; zh_title: string; zh_text: string; tries: number; page: number}; // page：0 还没取原网页，1 取到了，2 不用取或取不到
 type Status = {name: string; error: string; checked: number};
+type Counts = Record<string, number>;
 type Spent = {day: string; neurons: number};
 type Trouble = {error: string; down: string};
 export type Stats = {items: number; megabytes: number; waiting: number; longer: number; pages: number; untranslated: number; shut: string[]; failed: string[]; neurons: number} & Trouble;
@@ -47,6 +49,7 @@ export class Desk extends DurableObject<Env> {
   private sql = this.ctx.storage.sql;
   private counted: {at: number; stats: Stats} | undefined;
   private searches = {minute: 0, count: 0};
+  private counting = {minute: 0, count: 0};
   private pages = new Map<string, Promise<Page>>(); // 排好的页面，内容变了或过了 10 分钟就重排
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -66,6 +69,20 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec("CREATE INDEX IF NOT EXISTS items_fresh ON items (at) WHERE zh_title = ''");
     this.sql.exec("CREATE INDEX IF NOT EXISTS items_unfound ON items (at) WHERE found = 0");
     this.sql.exec("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(words, content='', tokenize='unicode61')");
+  }
+
+  /** 当天某个动作加一。只存数字，不存是谁 */
+  async count(what: string, now: number): Promise<void> {
+    const minute = Math.floor(now / 60_000), day = "count:" + clock(now).slice(0, 10), kv = this.ctx.storage.kv;
+    if (this.counting.minute !== minute) this.counting = {minute, count: 0};
+    if (++this.counting.count > COUNTS) return;
+    const today = kv.get<Counts>(day) ?? {};
+    kv.put(day, {...today, [what]: (today[what] ?? 0) + 1});
+  }
+
+  /** 近 14 天的次数，新的在前 */
+  counts(now: number): [string, Counts][] {
+    return Array.from({length: 14}, (_, i) => clock(now - i * 86400_000).slice(0, 10)).map(day => [day, this.ctx.storage.kv.get<Counts>("count:" + day)] as const).filter((row): row is [string, Counts] => !!row[1]);
   }
 
   async collect(now: number): Promise<{added: number; failed: string[]}> {
@@ -278,8 +295,9 @@ export class Desk extends DurableObject<Env> {
     return have === version ? new Response(null, {status: 204, headers: HEADERS}) : new Response(body, {status: busy ? 429 : 200, headers: {...HEADERS, "X-Version": version}});
   }
 
-  private read(from: number, to: number): {items: Row[]; status: Status[]; down: string; full: boolean} {
+  private read(from: number, to: number): {items: Row[]; status: Status[]; down: string; full: boolean; counts: [string, Counts][]} {
     return {
+      counts: this.counts(Date.now()),
       down: this.trouble().down,
       full: this.neurons(this.now()) < fullLimit(this.now()),
       items: this.sql.exec<Row>("SELECT * FROM items WHERE at >= ? AND at < ? ORDER BY at DESC", from, to).toArray(),
@@ -323,6 +341,16 @@ const HEADERS = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex,
 
 const JSON_HEADERS = {"Access-Control-Allow-Origin": "*"};
 
+const COUNTED = /^(open|follow|share) (home|page)$/;
+/** 首页和单条新闻发来的计数。只认自己网页发的、写法对的，别的一律不理 */
+export async function counted(request: Request, env: Env, now = Date.now()): Promise<Response> {
+  if (request.method !== "POST" || request.headers.get("Origin") !== new URL(request.url).origin || Number(request.headers.get("Content-Length")) > 20) return new Response(null, {status: 400});
+  const what = (await request.text()).slice(0, 20);
+  if (!COUNTED.test(what)) return new Response(null, {status: 400});
+  await env.DESK.getByName("main").count(what, now);
+  return new Response(null, {status: 204});
+}
+
 /** 站长自己的全文版 /desk/full/：只核对密码，页面由 Desk 排好直接转出去 */
 export async function desk(request: Request, env: Env, now = Date.now()): Promise<Response> {
   if (!env.DESK_PASSWORD) return new Response("面板还没有设置密码。", {status: 503, headers: HEADERS});
@@ -331,11 +359,18 @@ export async function desk(request: Request, env: Env, now = Date.now()): Promis
   return env.DESK.getByName("main").page(query.get("d"), query.get("have"), now, false, "html", tidy(query.get("q")));
 }
 
-async function render(env: Env, read: (from: number, to: number) => {items: Row[]; status: Status[]; down: string; full: boolean}, day: string | undefined, now: number, guest: boolean, search: string, busy = false): Promise<Page> {
+/** 全文版左下角的次数，近 14 天 */
+function tally(counts: [string, Counts][]): string {
+  const sum = (day: Counts, name: string) => (day[name + " home"] ?? 0) + (day[name + " page"] ?? 0);
+  const rows = counts.map(([day, n]) => `<br>${Number(day.slice(5, 7))}.${day.slice(8)}：打开 ${sum(n, "open")}（首页 ${n["open home"] ?? 0}），关注 ${sum(n, "follow")}，分享 ${sum(n, "share")}`).join("");
+  return `<details><summary>近 14 天次数</summary>不含你自己。“关注”是点了按钮，不一定真的关注。${rows || "<br>还没有记录"}</details>`;
+}
+
+async function render(env: Env, read: (from: number, to: number) => {items: Row[]; status: Status[]; down: string; full: boolean; counts: [string, Counts][]}, day: string | undefined, now: number, guest: boolean, search: string, busy = false): Promise<Page> {
   const days = lastDays(now);
   // 平时看近 24 小时，免得零点一过就空了；也可以翻某一天
   const from = day ? start(day) : Math.floor(now / 600_000) * 600_000 - 86400_000;
-  const {items: all, status, down, full: more} = read(from, from + (day ? 86400_000 : 2 * 86400_000));
+  const {items: all, status, down, full: more, counts} = read(from, from + (day ? 86400_000 : 2 * 86400_000));
   // 还没翻译的先不显示；试了几次都不行、额度用完或翻译停太久的显示原文，免得漏掉消息
   const items = all.filter(item => item.zh_title || item.tries >= TRIES || down === SPENT || now - item.seen > PATIENCE), waiting = all.filter(item => !item.zh_title && item.tries < TRIES).length;
   const label = (source: string) => esc(LABEL[source] ?? source), count = new Map<string, number>();
@@ -377,7 +412,7 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
 <div class="pane"><header${search ? ' class="sought"' : ""}><h2>${day ? `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日` : search ? `搜索“${esc(search)}”` : "近 24 小时"}</h2><p>${events.length} 件，${search && items.length === FOUND ? `只列最新 ${FOUND}` : items.length} 条</p><button type="button" class="fresh" hidden></button><button type="button" class="again">刷新</button></header>
 <ol>${list}</ol><p class="none"${items.length ? " hidden" : ""}>${busy ? "搜的人太多了，过一分钟再试" : "没有符合的内容"}</p></div>
 <aside class="reader" aria-label="全文"></aside>
-<div class="state"><p class="live"></p><p>${guest ? "" : checked ? `${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>`}<details class="keys"><summary>快捷键</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 关闭全文或清除筛选</details></div></section>`;
+<div class="state"><p class="live"></p><p>${guest ? "" : checked ? `${waiting ? `还有 ${waiting} 条${down === SPENT ? "先显示英文，今天的免费额度用完了，早上 8 点继续翻译" : down ? "等着翻译，接口暂时出错，会自动重试" : "正在翻译"}。` : ""}` : "还没有开始抓取。"}</p>${guest ? "" : `<details><summary>${status.length - bad.length} 个来源正常${bad.length ? `，${bad.length} 个失败` : ""}</summary>${failures}</details>${tally(counts)}`}<details class="keys"><summary>快捷键</summary>上下键或 J K 换条，空格往下读，C 复制，O 打开原文，1 到 9 切换关注，/ 筛选，Esc 关闭全文或清除筛选</details></div></section>`;
   // 打开着的页面每分钟带着手里的版本来问一次，没有变化就只回一个空的 204
   const version = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();

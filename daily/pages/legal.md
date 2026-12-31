@@ -12,7 +12,7 @@ xiyu.news 每天由程序从公开来源收集加密货币新闻，用 AI 筛选
 
 ## 访问统计
 
-网站用 Cloudflare Web Analytics 统计访问量。它不设置 Cookie，不识别个人，也不跨站追踪。
+网站用 Cloudflare Web Analytics 统计访问量。它不设置 Cookie，不识别个人，也不跨站追踪。网站另外记录每天打开、点“关注”和点分享的次数，只存数字，不存 IP 或任何个人信息。
 
 ## 更正与删除
 
