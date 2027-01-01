@@ -167,7 +167,7 @@ def guard(enricher) -> None:
 LOOK_BACK = 3  # 天
 AT_LEAST = 3  # 重复的太多时，按分数补回到这个条数，避免当天没有日报
 STORY = re.compile(r"^### \[(.+?)\]\(.*?\)[^\n]*\n+([^\n]*)", re.M)
-ALIKE = 8  # 两条新闻共有的少见字词要有这么多分，才可能是同一件事。真重复的都在 11 分以上，配错的多在 7 分以下
+ALIKE = 11  # 两条新闻共有的少见字词要有这么多分，才可能是同一件事。用真实新闻算过：真重复的都在 11.5 分以上，配错的都在 10 分以下
 REPEATS = """You are the duty editor of a daily crypto newsletter. For each of today's candidates, check whether a reader of the numbered published stories already knows this news.
 
 Go through the candidates one by one. List a candidate only when one published story is about the same party and the same event. Most candidates have none: leave those out, and never pick the nearest topic instead. Two different hacks, two different rules, or two stories about the same company are not the same event.
