@@ -372,7 +372,9 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   const from = day ? start(day) : Math.floor(now / 600_000) * 600_000 - 86400_000;
   const {items: all, status, down, full: more, counts} = read(from, from + (day ? 86400_000 : 2 * 86400_000));
   // 还没翻译的先不显示；试了几次都不行、额度用完或翻译停太久的显示原文，免得漏掉消息
-  const items = all.filter(item => item.zh_title || item.tries >= TRIES || down === SPENT || now - item.seen > PATIENCE), waiting = all.filter(item => !item.zh_title && item.tries < TRIES).length;
+  // 翻译模型偶尔留下 Markdown 的加粗号，网页上不认，去掉
+  const bare = (text: string) => text.replaceAll("**", "");
+  const items = all.filter(item => item.zh_title || item.tries >= TRIES || down === SPENT || now - item.seen > PATIENCE).map(item => ({...item, zh_title: bare(item.zh_title), zh_text: bare(item.zh_text)})), waiting = all.filter(item => !item.zh_title && item.tries < TRIES).length;
   const label = (source: string) => esc(LABEL[source] ?? source), count = new Map<string, number>();
   for (const item of items) count.set(item.source, (count.get(item.source) ?? 0) + 1);
   // 同一件事并成一行：时间按最早报道的算，标题和正文用写得最详细的那家

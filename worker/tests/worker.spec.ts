@@ -203,6 +203,15 @@ describe("xiyuNews Desk", () => {
     expect(await page(time)).toContain("译文可能漏了 1.62亿美元，请核对原文");
   });
 
+  it("译文里残留的加粗号不显示", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("One", "https://d.com/1", "Mon, 28 Dec 2026 03:30:00 GMT", "Two") : ""))));
+    const stub = await use(ai(() => "**三个因素**\n\n**重点**在后面"));
+    for (let i = 1; i < 4; i++) await round(stub, now + i * 600_000);
+    const html = await page(now + 1800_000);
+    expect(html).toContain("<h3>三个因素</h3><p>重点在后面</p>");
+    expect(html).not.toContain("**");
+  });
+
   it("接口出错时等着，恢复后补上；免费额度快用完就停，第二天继续", async () => {
     let time = now;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(rss(String(input).includes("theblock.co") ? item("One", "https://c.com/1", "Mon, 28 Dec 2026 03:30:00 GMT") : ""))));
