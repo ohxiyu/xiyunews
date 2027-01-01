@@ -4,6 +4,7 @@ import {counted, desk, open, type Desk} from "../src/desk";
 import worker from "../src/index";
 import {daily} from "../src/schedule";
 import {group} from "../src/group";
+import {aboutCrypto} from "../src/topic";
 import {article, permitted} from "../src/page";
 import {amounts, needs} from "../src/translate";
 import {site, wantsMarkdown} from "../src/site";
@@ -428,6 +429,26 @@ describe("xiyuNews Desk", () => {
     expect(await asked("/desk/index.md")).toContain("markdown");
     const at = now, body = "";
     expect(group([{title: "Bitcoin price in 2027 and how much ground BTC could recover", source: "a", at, excerpt: body}, {title: "Ethereum price in 2027 and how much ground ETH could recover", source: "a", at, excerpt: body}, {title: "GOPAX resumes withdrawals after 52-day halt", source: "a", at, excerpt: body}, {title: "Korean Exchange GOPAX Reopens After 52-Day Halt", source: "b", at, excerpt: body}])).toEqual([[0], [1], [2, 3]]);
+  });
+
+  it("常登别的内容的来源只留加密，只做加密的来源全留", async () => {
+    const keep = ["Relay Pauses Crosschain Service Amid Suspected Exploit", "Exchanges in Iran Now Face Mandatory Central Bank Licensing", "Almost All Fed Officials Saw More Rate Hikes in 2027", "China Writes the Digital Yuan Into Legal-Tender Law", "Ripio hack exposed cloud accounts as filings cast doubt on customer data claims"];
+    for (const title of keep) expect(aboutCrypto(title, "The crosschain protocol said funds on the blockchain are safe."), title).toBe(true);
+    for (const title of ["Voyager 1 Resumes Sending Science Data After Outage", "Nvidia Stock Near 2024 Level as Earnings More Than Triple", "Grok 5 costs $2 per million tokens", "Appellate Court Upholds Federal Management Rule for Mexican Gray Wolves"]) expect(aboutCrypto(title, "Officials said on Thursday."), title).toBe(false);
+    // 长文里只顺带提一次加密不算
+    expect(aboutCrypto("The Best ETF of 2026", "Stocks rose. ".repeat(50) + "Bitcoin fell.")).toBe(false);
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const {host} = new URL(String(input));
+      if (host === "thedefiant.io") return new Response(rss(item("MIT Uses AI to Screen Magnets", "https://t.com/1", "Mon, 28 Dec 2026 03:10:00 GMT") + item("Aave proposal passes", "https://t.com/2", "Mon, 28 Dec 2026 03:20:00 GMT")));
+      if (host === "www.theblock.co") return new Response(rss(item("Firm names new chief", "https://t.com/3", "Mon, 28 Dec 2026 03:30:00 GMT")));
+      return new Response(rss(""));
+    }));
+    const stub = await use(ai());
+    for (let i = 0; i < 3; i++) await round(stub, now + i * 600_000);
+    const html = await page(now + 1200_000);
+    expect(html).toContain("Aave proposal passes");
+    expect(html).toContain("Firm names new chief");
+    expect(html).not.toContain("MIT Uses AI");
   });
 
   it("同一件事里有一家译好了，就不会因为又来一篇没译的变回英文", async () => {
