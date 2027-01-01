@@ -1,6 +1,6 @@
 name: xiyu.news Daily Watch
 
-# 核对日报和两条推文有没有真的发出，有问题开 Issue 通知所有者。只读，不补发。
+# 核对日报和两条推文有没有真的发出、网站有没有发布成功、令牌是否快到期，有问题开 Issue 通知所有者。只读，不补发。
 # 上午用 GitHub 定时，晚上由 Cloudflare 触发。一边停了，另一边仍能发现。
 on:
   schedule:
@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   issues: write
 
@@ -31,3 +32,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QUEUE_DIR: .x-queue
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
