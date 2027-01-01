@@ -7,8 +7,8 @@ html{scroll-padding-top:70px;scroll-behavior:smooth}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{max-width:1240px;margin:0 auto;padding:0 20px 28px;background:var(--background);color:var(--foreground);font-family:Geist,-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-size:14px;overflow-wrap:break-word}
 /* 菜单栏：只放标志和网站入口，每个页面都一样 */
-.top{position:sticky;top:0;z-index:1;display:flex;align-items:center;height:52px;color:var(--on);border-image:linear-gradient(var(--btc) 0 0) fill 0/0/0 100vmax}
-.name svg{display:block;height:31px;width:auto}
+.top{position:sticky;top:0;z-index:1;display:flex;align-items:center;height:44px;color:var(--on);border-image:linear-gradient(var(--btc) 0 0) fill 0/0/0 100vmax}
+.name svg{display:block;height:24px;width:auto}
 .top nav{margin-left:auto;display:flex;gap:22px;height:100%}.top nav a{display:flex;align-items:center}.xi{width:13px;height:13px;flex:none}
 .top nav a{gap:6px;font-weight:500}.top nav i{margin-left:-2px;font-style:normal}.day>header{color:var(--muted-foreground)}.top nav a:hover,.day>header a:hover{text-decoration:underline;text-underline-offset:4px}.next a:hover{opacity:.85}
 
@@ -26,11 +26,11 @@ body>footer,.picks>footer{margin-top:24px;font-size:12px;color:var(--muted-foreg
 .share{display:grid;place-items:center;width:28px;height:28px;margin:-6px -7px -6px -2px;border-radius:7px;color:var(--muted-foreground)}.share:hover{background:var(--muted);color:var(--foreground)}
 .share svg,.sheet svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
-/* 单条页面和说明页 */
-.one main,.one>footer{max-width:680px;margin-inline:auto}.story{padding-top:28px;font-size:17px;line-height:1.8}.story h1{font-size:30px;line-height:1.35;font-weight:600;margin:12px 0 18px;text-wrap:balance}
-.story section p+p{margin-top:14px}.story>footer{margin-top:22px;padding-top:18px;border-top:1px solid var(--border);font-size:15px;line-height:1.75;color:var(--muted-foreground)}.story>footer p+p{margin-top:8px}
-.next{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}.next a{display:flex;align-items:center;gap:8px;height:40px;padding-inline:18px;border-radius:9px;background:var(--secondary);font-size:14px;font-weight:500}.next .read{background:var(--primary);color:var(--primary-foreground)}
-.more{margin-top:40px}.more h2{font-size:14px;font-weight:600;margin-bottom:6px}.more ul{list-style:none;margin:0;padding:0}.more a{display:block;padding:11px 0;border-top:1px solid var(--border);line-height:1.5}.more a:hover{color:var(--link)}
+/* 单条页面和说明页。字号和首页右栏的详情一样：标题 18、正文 15、背景和列表 13 */
+.one main,.one>footer{max-width:680px;margin-inline:auto}.story{padding-top:16px;font-size:15px;line-height:26px}.story h1{font-size:18px;line-height:26px;font-weight:600;margin:8px 0}
+.story section p+p{margin-top:12px}.story>footer{margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:13px;line-height:20px;color:var(--muted-foreground)}.story>footer p+p{margin-top:4px}
+.next{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.next a{display:flex;align-items:center;gap:8px;height:32px;padding-inline:12px;border-radius:7px;background:var(--secondary);font-size:13px;font-weight:500}.next .read{background:var(--primary);color:var(--primary-foreground)}
+.more{margin-top:20px;padding-top:10px;border-top:1px solid var(--border);font-size:13px;line-height:20px}.more h2{font-size:14px;line-height:20px;font-weight:600;margin-bottom:4px}.more ul{list-style:none;margin:0;padding:0}.more li a{display:block;padding:3px 0}.more a:hover{color:var(--link)}
 
-@media(max-width:620px){body{padding-inline:14px}.top nav{gap:16px}.share{width:36px;height:36px;margin:-10px -11px -10px -4px}.story h1{font-size:25px}.story{padding-top:18px;font-size:16px}}
+@media(max-width:620px){body{padding-inline:14px}.top nav{gap:16px}.share{width:36px;height:36px;margin:-10px -11px -10px -4px}.story{padding-top:12px}.more li a{padding:6px 0}}
 @media(max-width:350px){.top nav a:nth-child(2),.top nav i{display:none}}
