@@ -158,7 +158,7 @@ class Selector:
 
 
 def repeats(*pairs):
-    return json.dumps({"repeats": [{"candidate": a, "published": b, "same_event": "x", "new": "", "repeat": True} for a, b in pairs]})
+    return json.dumps({"repeats": [{"candidate": a, "published": b, "same_event": "x", "later": "", "repeat": True} for a, b in pairs]})
 
 
 def pick(tmp_path, answer, count):
@@ -201,7 +201,7 @@ def test_a_repeat_must_share_rare_words_with_the_old_story(capsys):
 
 def test_a_story_with_something_new_is_not_a_repeat():
     async def ask(**_):
-        return json.dumps({"repeats": [{"candidate": 0, "published": 1, "same_event": "eCash", "new": "找回资金", "repeat": False}]})
+        return json.dumps({"repeats": [{"candidate": 0, "published": 1, "same_event": "eCash", "later": "找回资金", "repeat": False}]})
 
     assert asyncio.run(engine.repeated(ask, "", [OLD[1]], OLD)) == {}
 

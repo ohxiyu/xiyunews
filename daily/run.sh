@@ -16,3 +16,5 @@ fi
 uv sync --project "$engine" --frozen --extra dev
 if [ "${EXAM:-}" = true ]; then PYTHONPATH="$engine" uv run --project "$engine" --no-sync python engine.py --exam --config config.json --data-dir "$data" || echo "::warning::考题没跑成"; fi
 PYTHONPATH="$engine" uv run --project "$engine" --no-sync python engine.py --config config.json --data-dir "$data"
+# 试跑时把成稿也打在日志里，不用下载就能看
+if [ "${EXAM:-}" = true ]; then cat "$data/summaries/"*-"$(date -u +%F)"-zh.md; fi
