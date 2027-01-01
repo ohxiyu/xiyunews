@@ -50,7 +50,7 @@
 |---|---|---|
 | `SILICONFLOW_API_KEY` | GitHub Secrets | 写稿 |
 | `X_CONSUMER_KEY`、`X_CONSUMER_SECRET`、`X_ACCESS_TOKEN`、`X_ACCESS_SECRET` | GitHub Secrets | 发推 |
-| `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` | GitHub Secrets | 发布 |
+| `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` | GitHub Secrets | 发布。令牌会到期，到期前 14 天开 Issue 提醒 |
 | `DESK_PASSWORD` | Cloudflare Worker `xiyunews` | 面板全文版 `/desk/full/` 的密码。没设置时全文版打不开，公开版不受影响 |
 | `GITHUB_DISPATCH_TOKEN` | Cloudflare Worker `xiyunews` | 准点触发。会到期，只需这个仓库的 Actions 读写和 Contents 只读权限 |
 
