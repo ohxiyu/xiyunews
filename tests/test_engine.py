@@ -216,6 +216,28 @@ def test_the_repeat_exam_counts_mistakes(tmp_path, capsys):
     assert f"去重考题：错 {sum(r['repeat'] for c in cases for r in c['candidates'])} 条" in capsys.readouterr().out
 
 
+def story(title, score, length):
+    return SimpleNamespace(title=title, content="字" * length, metadata={}, processing=SimpleNamespace(analysis=SimpleNamespace(score=score)))
+
+
+def test_the_fullest_report_leads_and_ties_go_to_widely_covered_stories(capsys):
+    class Picker:
+        def balance(self, items, **rest):
+            return items
+
+    def merge(items, groups, *, log=None):  # 和原程序一样：留分数最高的，相同留靠前的
+        drop = {i for g in groups for i in g if i != max(g, key=lambda n: (items[n].processing.analysis.score, -n))}
+        return [x for i, x in enumerate(items) if i not in drop]
+
+    module = SimpleNamespace(DigestSelector=Picker, deduplication=SimpleNamespace(merge_topic_groups=merge, _topic_clusters=lambda groups, size: groups))
+    engine.prefer_full(module)
+    items = [story("短 9", 9, 2000), story("只有一家，短", 7, 100), story("只有一家，全", 7, 3000), story("短讯", 7, 100), story("全文", 6, 5000), story("第三家", 6, 200)]
+    left = module.deduplication.merge_topic_groups(items, [[3, 4, 5]])
+    assert [i.title for i in left] == ["短 9", "只有一家，短", "只有一家，全", "全文"]
+    assert [i.title for i in Picker().balance(left)] == ["短 9", "全文", "只有一家，全", "只有一家，短"]
+    assert "换成写得更全的来源：短讯 → 全文" in capsys.readouterr().out
+
+
 def test_sources_are_english_and_known_to_give_article_text():
     config = json.loads((Path(engine.__file__).parent / "config.json").read_text("utf-8"))["sources"]
     names = [s["name"] for s in config["rss"]] + [c["channel"] for c in config["telegram"]["channels"]]

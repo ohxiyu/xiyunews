@@ -167,7 +167,7 @@ def guard(enricher) -> None:
 LOOK_BACK = 3  # 天
 AT_LEAST = 3  # 重复的太多时，按分数补回到这个条数，避免当天没有日报
 STORY = re.compile(r"^### \[(.+?)\]\(.*?\)[^\n]*\n+([^\n]*)", re.M)
-ALIKE = 11  # 两条新闻共有的少见字词要有这么多分，才可能是同一件事。用真实新闻算过：真重复的都在 11.5 分以上，配错的都在 10 分以下
+ALIKE = 11  # 两条新闻共有的少见字词要有这么多分，才可能是同一件事。用真实新闻算过：真重复的都在 11.5 分以上，不相干的都在 10 分以下
 REPEATS = """You are the duty editor of a daily crypto newsletter. For each of today's candidates, check whether a reader of the numbered published stories already knows this news.
 
 Go through the candidates one by one. List a candidate only when one published story is about the same party and the same event. Most candidates have none: leave those out, and never pick the nearest topic instead. Two different hacks, two different rules, or two stories about the same company are not the same event.
@@ -244,6 +244,38 @@ def skip_repeats(selection, summaries: Path, today: str) -> None:
     selection.DigestSelector.merge_topic_duplicates = checked
 
 
+FULL = 1200  # 正文到这么多字符才算写得全
+
+
+def prefer_full(selection) -> None:
+    """几家报同一件事时，用写得最全的那家当来源；分数相同时，报的家数多的、写得全的排前面。"""
+    merge, balance = selection.deduplication.merge_topic_groups, selection.DigestSelector.balance
+    size = lambda item: len(item.content or "")
+
+    def merged(items, groups, *, log=None):
+        try:
+            for members in selection.deduplication._topic_clusters(groups, len(items)):
+                best, lead = max(members, key=lambda i: size(items[i])), max(members, key=lambda i: items[i].processing.analysis.score or 0)
+                items[best].metadata["outlets"] = len(members)
+                if best != lead and size(items[lead]) < FULL <= size(items[best]):
+                    # 原程序留分数最高的，分数相同留靠前的，所以把两条对调
+                    items[best].processing.analysis.score = items[lead].processing.analysis.score
+                    print(f"换成写得更全的来源：{items[lead].title} → {items[best].title}", flush=True)
+                    items[min(best, lead)], items[max(best, lead)] = items[best], items[lead]
+                else:
+                    items[lead].metadata["outlets"] = len(members)
+        except Exception as exc:  # 挑不了就照原来的办法合并
+            print(f"::warning::没能挑最全的来源：{type(exc).__name__}", flush=True)
+        return merge(items, groups, log=log)
+
+    def balanced(self, items, **rest):
+        rank = lambda item: (item.processing.analysis.score or 0, item.metadata.get("outlets", 1), size(item) >= FULL)
+        return balance(self, sorted(items, key=rank, reverse=True), **rest)
+
+    selection.deduplication.merge_topic_groups = merged
+    selection.DigestSelector.balance = balanced
+
+
 if __name__ == "__main__":
     if "--exam" in sys.argv:
         import asyncio
@@ -265,5 +297,6 @@ if __name__ == "__main__":
     from src.processing import selection
 
     guard(enricher)
+    prefer_full(selection)
     skip_repeats(selection, Path(sys.argv[sys.argv.index("--data-dir") + 1]) / "summaries", datetime.now(timezone.utc).date().isoformat())
     sys.exit(main())
