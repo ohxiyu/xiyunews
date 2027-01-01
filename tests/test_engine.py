@@ -158,7 +158,7 @@ class Selector:
 
 
 def repeats(*pairs):
-    return json.dumps({"repeats": [{"candidate": a, "published": b, "same_event": "x"} for a, b in pairs]})
+    return json.dumps({"repeats": [{"candidate": a, "published": b, "same_event": "x", "new": "", "repeat": True} for a, b in pairs]})
 
 
 def pick(tmp_path, answer, count):
@@ -167,7 +167,7 @@ def pick(tmp_path, answer, count):
     kind = type("Fresh", (Selector,), {"answer": answer, "asked": []})
     module = SimpleNamespace(DigestSelector=kind, deduplication=SimpleNamespace(format_topic_items=lambda items: "\n".join(i.title for i in items)))
     engine.skip_repeats(module, tmp_path, "2026-12-28")
-    items = [SimpleNamespace(title=str(i)) for i in range(count)]
+    items = [SimpleNamespace(title=str(i), processing=SimpleNamespace(analysis=SimpleNamespace(summary="", tags=[]))) for i in range(count)]
     return [i.title for i in asyncio.run(kind().merge_topic_duplicates(items))], kind.asked
 
 
@@ -184,6 +184,36 @@ def test_a_quiet_day_still_has_an_edition_and_a_bad_answer_changes_nothing(tmp_p
     # 指不出是哪条已登新闻，或编号对不上，就保留
     assert pick(tmp_path, repeats((9, 0), (0, 7), (1, None)), 4)[0] == ["0", "1", "2", "3"]
     assert pick(tmp_path, '{"repeats": [0, 1]}', 4)[0] == ["0", "1", "2", "3"]
+
+
+OLD = ["2026-12-28 彭博社披露币安被盗细节：朝鲜黑客设假公司接触员工：彭博社披露，朝鲜黑客组织 TraderTraitor 设立虚假区块链公司接触币安员工。", "2026-12-29 eCash 警告 Cashtab 网页钱包遭攻击：eCash 警告其 Cashtab 网页钱包遭攻击，用户需将资金转移至新钱包。"] + [f"2026-12-29 第{n}条：某公司{n}发布公告。" for n in "一二三四五六七八九"]
+
+
+def test_a_repeat_must_share_rare_words_with_the_old_story(capsys):
+    texts = ["Bittensor co-founder pledges to repay users after $39M hack Bittensor 遭攻击，损失约 3900 万美元", "eCash Urges Users to Move Funds After Cashtab Breach eCash 呼吁用户转移资金"]
+
+    async def ask(**_):
+        return repeats((0, 0), (1, 1))
+
+    assert asyncio.run(engine.repeated(ask, "", texts, OLD)) == {1: OLD[1]}
+    assert "配错了旧闻，留下：Bittensor" in capsys.readouterr().out
+
+
+def test_a_story_with_something_new_is_not_a_repeat():
+    async def ask(**_):
+        return json.dumps({"repeats": [{"candidate": 0, "published": 1, "same_event": "eCash", "new": "找回资金", "repeat": False}]})
+
+    assert asyncio.run(engine.repeated(ask, "", [OLD[1]], OLD)) == {}
+
+
+def test_the_repeat_exam_counts_mistakes(tmp_path, capsys):
+    cases = json.loads((Path(engine.__file__).parent / "repeats.json").read_text("utf-8"))
+
+    async def ask(**_):
+        return repeats()
+
+    asyncio.run(engine.exam_repeats(ask, tmp_path))
+    assert f"去重考题：错 {sum(r['repeat'] for c in cases for r in c['candidates'])} 条" in capsys.readouterr().out
 
 
 def test_sources_are_english_and_known_to_give_article_text():

@@ -14,5 +14,5 @@ if [ ! -d "$engine/.git" ]; then
 fi
 [ "$(git -C "$engine" rev-parse HEAD)" = "$revision" ] || { echo "::error::出刊程序版本不符"; exit 1; }
 uv sync --project "$engine" --frozen --extra dev
-if [ "${EXAM:-}" = true ]; then PYTHONPATH="$engine" uv run --project "$engine" --no-sync python engine.py --exam --config config.json || echo "::warning::考题没跑成"; fi
+if [ "${EXAM:-}" = true ]; then PYTHONPATH="$engine" uv run --project "$engine" --no-sync python engine.py --exam --config config.json --data-dir "$data" || echo "::warning::考题没跑成"; fi
 PYTHONPATH="$engine" uv run --project "$engine" --no-sync python engine.py --config config.json --data-dir "$data"

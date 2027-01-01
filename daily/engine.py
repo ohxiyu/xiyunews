@@ -8,9 +8,11 @@ AI 会把 $6.3 billion 写成“630 亿美元”。这里要求成稿里每个�
 标题和正文只记日志，不自动删。这一步出错时照常出刊。改这里的写法后，用 preview 试跑，看 claims.json 的考题。
 
 入选的新闻还要和最近三天已登的比对，只是换家媒体再报一遍的去掉，有实质新进展的留下。
+模型有时会随手配一条不相干的旧闻，所以还要由程序核对两条的字词对得上，才去掉。
 """
 from datetime import datetime, timedelta, timezone
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -114,6 +116,23 @@ async def exam(ask) -> None:
     print(f"考题：错 {wrong} 句", flush=True)
 
 
+async def exam_repeats(ask, summaries: Path) -> None:
+    """再考去重：repeats.json 里是 12-30 到 1-1 的真实新闻，和当时已登的比。"""
+    wrong = 0
+    for case in json.loads((Path(__file__).parent / "repeats.json").read_text("utf-8")):
+        rows = case["candidates"]
+        try:
+            found = await repeated(ask, "\n\n".join(f"[{i}] {r['title']}\n    Summary: {r['summary']}" for i, r in enumerate(rows)), [f"{r['title']} {r['summary']}" for r in rows], published(summaries, case["day"]))
+        except Exception as exc:
+            print(f"去重考题没答成：{case['day']}：{type(exc).__name__}", flush=True)
+            wrong += len(rows)
+            continue
+        for i, row in enumerate(rows):
+            wrong += (i in found) != row["repeat"]
+            print(f"{'对' if (i in found) == row['repeat'] else '错'}：{'判为登过' if i in found else '判为新的'}：{row['title']}", flush=True)
+    print(f"去重考题：错 {wrong} 条", flush=True)
+
+
 def guard(enricher) -> None:
     original = enricher.ContentEnricher._complete_model
 
@@ -148,13 +167,44 @@ def guard(enricher) -> None:
 LOOK_BACK = 3  # 天
 AT_LEAST = 3  # 重复的太多时，按分数补回到这个条数，避免当天没有日报
 STORY = re.compile(r"^### \[(.+?)\]\(.*?\)[^\n]*\n+([^\n]*)", re.M)
-REPEATS = """You are the duty editor of a daily crypto newsletter. For each of today's candidates, check whether the very same event is already in the numbered list of published stories.
+ALIKE = 8  # 两条新闻共有的少见字词要有这么多分，才可能是同一件事。真重复的都在 11 分以上，配错的多在 7 分以下
+REPEATS = """You are the duty editor of a daily crypto newsletter. For each of today's candidates, check whether a reader of the numbered published stories already knows this news.
 
-Go through the candidates one by one. A candidate is a repeat only when you can point to one published story about the same event, with the same main party, and the candidate adds only another outlet's wording, more detail, a recap, reactions, or a slightly different estimate.
+Go through the candidates one by one. List a candidate only when one published story is about the same party and the same event. Most candidates have none: leave those out, and never pick the nearest topic instead. Two different hacks, two different rules, or two stories about the same company are not the same event.
 
-It is not a repeat when no published story names the same party or project; when only the topic is similar (two different hacks, two different ETF stories); or when something new has happened since: funds frozen or recovered, an arrest, a vote or ruling, a service halted or reopened, a new official figure. When unsure, it is not a repeat.
+For each one you list, first write in `new` what has happened since the published story: funds frozen or recovered, a cause or culprit found, an arrest, a filing, vote or ruling, an opening or effective date announced, a service halted or reopened, a new official figure. Leave `new` empty when the candidate only adds another outlet's wording, more detail, a recap, reactions, or a slightly different estimate.
 
-Respond with valid JSON only: {"repeats": [{"candidate": <index>, "published": <number>, "same_event": "<the shared party and event in a few words>"}, ...]}"""
+Then set `repeat` to true only when `new` is empty. When unsure, it is false.
+
+Respond with valid JSON only: {"repeats": [{"candidate": <index>, "published": <number>, "same_event": "<the shared party and event in a few words>", "new": "<what is new, or empty>", "repeat": true}, ...]}"""
+
+
+def words(text: str) -> set[str]:
+    """英文名字、带小数点的编号和中文两字词。"""
+    text = text.lower()
+    return set(re.findall(r"[a-z][a-z0-9]+|\d+(?:\.\d+)+", text)) | {run[i:i + 2] for run in re.findall(r"[\u4e00-\u9fff]+", text) for i in range(len(run) - 1)}
+
+
+def alike(text: str, line: str, old: list[str]) -> float:
+    """两条新闻共有多少字词，越少见的分越高。用来挡住模型配错的旧闻。"""
+    bags = [words(story[11:]) for story in old]
+    return sum(math.log(len(old) / max(1, sum(word in bag for bag in bags))) for word in words(text) & words(line[11:]))
+
+
+async def repeated(ask, listing: str, texts: list[str], old: list[str]) -> dict[int, str]:
+    """返回重复的是哪几条，以及各自对应的旧闻。模型说重复，字词也对得上，才算。"""
+    answer = await ask(system=REPEATS, user="# Published stories\n\n" + "\n".join(f"({n}) {line}" for n, line in enumerate(old)) + "\n\n# Today's candidates\n\n" + listing)
+    found = {}
+    for row in json.loads(re.search(r"\{.*\}", answer, re.S)[0])["repeats"]:
+        i, n = row["candidate"], row["published"]
+        if row.get("repeat") is not True or i not in range(len(texts)) or n not in range(len(old)):
+            continue
+        # 刚开始只有几条旧闻时，少见不少见分不出来，不比字词
+        if len(old) >= 10 and alike(texts[i], old[n], old) < ALIKE:
+            print(f"配错了旧闻，留下：{texts[i][:60]} ← {old[n][:60]}", flush=True)
+            continue
+        found[i] = old[n]
+    return found
 
 
 def published(summaries: Path, today: str) -> list[str]:
@@ -173,9 +223,10 @@ def skip_repeats(selection, summaries: Path, today: str) -> None:
             return items
         listing = selection.deduplication.format_topic_items(items)
         try:
-            answer = await self._get_analyzer().client.complete(system=REPEATS, user="# Published stories\n\n" + "\n".join(f"({n}) {line}" for n, line in enumerate(old)) + "\n\n# Today's candidates\n\n" + listing)
-            found = {r["candidate"]: old[r["published"]] for r in json.loads(re.search(r"\{.*\}", answer, re.S)[0])["repeats"] if r["published"] in range(len(old))}
-            drop = [i for i in range(len(items)) if i in found]
+            analyses = [item.processing.analysis for item in items]
+            texts = [f"{item.title} {a.summary} {' '.join(a.tags or [])}" for item, a in zip(items, analyses)]
+            found = await repeated(self._get_analyzer().client.complete, listing, texts, old)
+            drop = sorted(found)
         except Exception as exc:  # 比对失败时照常出刊，最多重复几条
             print(f"::warning::没能和前几天比对：{type(exc).__name__}", flush=True)
             return items
@@ -196,7 +247,13 @@ if __name__ == "__main__":
         from src.models import Config
 
         client = create_ai_client(Config.model_validate_json(Path(sys.argv[sys.argv.index("--config") + 1]).read_text("utf-8")).ai)
-        asyncio.run(exam(client.complete))
+        summaries = Path(sys.argv[sys.argv.index("--data-dir") + 1]) / "summaries"
+
+        async def both():
+            await exam(client.complete)
+            await exam_repeats(client.complete, summaries)
+
+        asyncio.run(both())
         sys.exit()
     from src.ai import enricher
     from src.main import main
