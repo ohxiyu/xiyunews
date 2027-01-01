@@ -172,11 +172,13 @@ REPEATS = """You are the duty editor of a daily crypto newsletter. For each of t
 
 Go through the candidates one by one. List a candidate only when one published story is about the same party and the same event. Most candidates have none: leave those out, and never pick the nearest topic instead. Two different hacks, two different rules, or two stories about the same company are not the same event.
 
-For each one you list, first write in `new` what has happened since the published story: funds frozen or recovered, a cause or culprit found, an arrest, a filing, vote or ruling, an opening or effective date announced, a service halted or reopened, a new official figure. Leave `new` empty when the candidate only adds another outlet's wording, more detail, a recap, reactions, or a slightly different estimate.
+For each one you list, write in `later` the event that happened after the published story ran: funds frozen or recovered, a cause or culprit found, an arrest, a filing, vote or ruling, an opening date announced, a service halted or reopened, an official figure replacing an estimate.
 
-Then set `repeat` to true only when `new` is empty. When unsure, it is false.
+Details are not events. Amounts, fines, prison terms, deadlines, technical parameters, affected versions, quotes, background, and how something works were already true when the published story ran, even if that story did not mention them. When the candidate covers the same announcement, signing, warning, or report again, `later` is empty.
 
-Respond with valid JSON only: {"repeats": [{"candidate": <index>, "published": <number>, "same_event": "<the shared party and event in a few words>", "new": "<what is new, or empty>", "repeat": true}, ...]}"""
+Set `repeat` to true when `later` is empty, otherwise false.
+
+Respond with valid JSON only: {"repeats": [{"candidate": <index>, "published": <number>, "same_event": "<the shared party and event in a few words>", "later": "<the later event, or empty>", "repeat": true}, ...]}"""
 
 
 def words(text: str) -> set[str]:
@@ -197,7 +199,10 @@ async def repeated(ask, listing: str, texts: list[str], old: list[str]) -> dict[
     found = {}
     for row in json.loads(re.search(r"\{.*\}", answer, re.S)[0])["repeats"]:
         i, n = row["candidate"], row["published"]
-        if row.get("repeat") is not True or i not in range(len(texts)) or n not in range(len(old)):
+        if i not in range(len(texts)) or n not in range(len(old)):
+            continue
+        if row.get("repeat") is not True:
+            print(f"有新进展，留下：{texts[i][:60]} ← {old[n][:60]}（{row.get('later')}）", flush=True)
             continue
         # 刚开始只有几条旧闻时，少见不少见分不出来，不比字词
         if len(old) >= 10 and alike(texts[i], old[n], old) < ALIKE:
