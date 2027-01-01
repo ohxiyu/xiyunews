@@ -5,9 +5,10 @@ import {parseFeed, parseTelegram, shorten, type Item} from "./feed";
 import {group} from "./group";
 import {article, permitted} from "./page";
 import {question, tidy, words} from "./search";
+import {aboutCrypto, MIXED} from "./topic";
 import {calls, translate} from "./translate";
 
-// xiyuNews Desk，滚动新闻面板：公开版只有标题和摘要，全文版只给站长看。日报的来源都用，另加只进面板的 desk-sources.json。不筛选、不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
+// xiyuNews Desk，滚动新闻面板：公开版只有标题和摘要，全文版只给站长看。日报的来源都用，另加只进面板的 desk-sources.json。只留加密（topic.ts），不改写，只翻译成中文。内容只存在这里，不进公开的仓库。
 // 标题、摘要和链接一直留着，全文留 30 天；七天前的旧文章不再收
 const KEEP = 7 * 86400_000, FULL = 30 * 86400_000, ROUND = 3; // 每 10 分钟抓三分之一，半小时轮完一遍
 // 免费版的上限：每次运行对外请求 50 次；每天翻译 10000 Neurons、读 500 万行、写 10 万行，北京时间 8 点重置
@@ -98,7 +99,7 @@ export class Desk extends DurableObject<Env> {
         if (!response.ok) throw new Error("HTTP " + response.status);
         const items = source.telegram ? parseTelegram(text) : parseFeed(text, source.url);
         if (!items.length) throw new Error("返回空内容");
-        added += this.save(source.name, items, now);
+        added += this.save(source.name, MIXED.has(source.name) ? items.filter(item => aboutCrypto(item.title, item.excerpt)) : items, now);
       } catch (caught) {
         error = (caught instanceof Error ? caught.message : String(caught)).slice(0, 120);
         failed.push(source.name);
@@ -418,7 +419,7 @@ async function render(env: Env, read: (from: number, to: number) => {items: Row[
   const shell = await (await env.ASSETS.fetch("https://xiyu.news/desk")).text();
   // 给程序读的数据版，内容和公开页一样多
   const data = {
-    about: "xiyuNews Desk，xiyu.news 的滚动新闻。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，加 ?q=词 搜索 2026-12-24 以来的全部历史（空格隔开的词都要有，最多 100 条），都不加是近 24 小时。再加 &hot=1 只要两家以上在报的，按家数从多到少；加 &limit=20 只要前 20 件。每半小时更新一轮，不必读得更勤。",
+    about: "xiyuNews Desk，xiyu.news 的滚动新闻，只收加密货币。标题和摘要是机器翻译，以原文为准。news 按时间从新到旧，几家报道同一件事时并成一条。加 ?d=YYYY-MM-DD 看最近七天里的某一天，加 ?q=词 搜索 2026-12-24 以来的全部历史（空格隔开的词都要有，最多 100 条），都不加是近 24 小时。再加 &hot=1 只要两家以上在报的，按家数从多到少；加 &limit=20 只要前 20 件。每半小时更新一轮，不必读得更勤。",
     updated_at: checked ? stamp(checked) : null, range: search ? `搜索“${search}”` : day ?? "近 24 小时", dates: days,
     news: events.map(event => {
       const [main] = ranked(event);
