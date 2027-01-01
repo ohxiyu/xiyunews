@@ -21,6 +21,14 @@ const desk = work.querySelector(".desk"), list = desk.querySelector("ol"), none 
 const [find, from] = desk.querySelectorAll(".find>:is(input,select)"), pane = desk.querySelector(".pane");
 const reader = desk.querySelector(".reader"), bar = desk.querySelector(".watch"), sources = desk.querySelector(".from"), wide = matchMedia("(min-width:1100px)");
 const isPublic = "open" in desk.dataset;
+// 手机上只留分类一行，筛选框、来源和日期收在这个按钮里。看某一天或搜索时先打开，免得不知道在看什么
+const fold = Object.assign(document.createElement("button"), {type: "button", className: "fold"});
+const unfold = (open) => { fold.setAttribute("aria-expanded", open); };
+unfold(/[?&][dq]=/.test(location.search));
+fold.addEventListener("click", () => unfold(fold.ariaExpanded !== "true"));
+desk.querySelector(".side").prepend(fold);
+// 换了分类从头看。宽屏滚的是中间一栏，窄屏滚的是整页
+const rise = () => { pane.scrollTop = 0; if (!wide.matches) scrollTo({top: 0}); };
 let rows = [], waiting = null, arrived = 0, view = "all"; // view：all 全部，hot 热点，unread 未读，或者 "=" 加关注的名字
 const collect = (root) => [...root.querySelectorAll("li[data-n]")];
 const links = (li) => [...li.querySelectorAll(".full a")].map((a) => a.href);
@@ -59,6 +67,7 @@ const chips = () => {
   if (words) all.unshift(button("?", `搜历史“${words}”`));
   if (words && !watched.some((w) => w.words === words)) all.push(button("+", `关注“${words}”`));
   if (group()) all.push(button("-", `删除“${group().name}”`));
+  fold.textContent = words || from.value ? "筛选中" : "筛选";
   bar.replaceChildren(...all);
   sources.replaceChildren(...[...from.options].map((o) => button(o.value, o.textContent, o.dataset.count, o.value === from.value)));
 };
@@ -78,7 +87,7 @@ const arrange = () => {
   none.hidden = rows.some((li) => !li.hidden);
   chips();
 };
-const choose = (value) => { view = view === value ? "all" : value; arrange(); pane.scrollTop = 0; };
+const choose = (value) => { view = view === value ? "all" : value; arrange(); rise(); };
 bar.addEventListener("click", (e) => {
   const value = e.target.closest("button")?.dataset.value, words = find.value.trim();
   if (!value) return;
