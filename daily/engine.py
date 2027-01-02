@@ -247,25 +247,56 @@ def skip_repeats(selection, summaries: Path, today: str) -> None:
 FULL = 1200  # 正文到这么多字符才算写得全
 
 
+def show_date(analyzer) -> None:
+    """打分时也告诉 AI 这篇是哪天发的，不然它分不出写的是今天的事还是几个月前的事。原程序只在写稿时给日期。"""
+    original = analyzer.ContentAnalyzer._analyze_item
+
+    async def dated(self, item):
+        content = item.content
+        item.content = f"[Published {stamp(item)}]\n{content or ''}"
+        try:
+            return await original(self, item)
+        finally:
+            item.content = content
+
+    analyzer.ContentAnalyzer._analyze_item = dated
+
+
+def latest_first(reports) -> str:
+    """几家报同一件事时放在最前面的一张表：谁在什么时候说了什么，最新的在前。"""
+    lines = [f"- {stamp(r)} {r.title}: {' '.join((r.content or '').split())[:300]}" for r in sorted(reports, key=lambda r: r.published_at, reverse=True)]
+    return "Reports of this event, newest first. Where they differ, the newest is the current status:\n" + "\n".join(lines)
+
+
+def stamp(report) -> str:
+    return report.published_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
 def prefer_full(selection) -> None:
-    """几家报同一件事时，用写得最全的那家当来源；分数相同时，报的家数多的、写得全的排前面。"""
+    """几家报同一件事时，在写得全的里面挑分数最高的当来源，同分取最新的，并给每家标上时间；分数相同时，报的家数多的、写得全的排前面。"""
     merge, balance = selection.deduplication.merge_topic_groups, selection.DigestSelector.balance
     size = lambda item: len(item.content or "")
+    score = lambda item: item.processing.analysis.score or 0
 
     def merged(items, groups, *, log=None):
         try:
             for members in selection.deduplication._topic_clusters(groups, len(items)):
-                best, lead = max(members, key=lambda i: size(items[i])), max(members, key=lambda i: items[i].processing.analysis.score or 0)
+                lead = max(members, key=lambda i: score(items[i]))
+                full = [i for i in members if size(items[i]) >= FULL]
+                # 先看分数再看新旧：更新但分数低的，多半只讲了一个侧面或是评论
+                best = max(full, key=lambda i: (score(items[i]), items[i].published_at), default=lead)
+                table = latest_first([items[i] for i in members])
+                for i in members:
+                    items[i].content = f"[Published {stamp(items[i])}] {items[i].title}\n{items[i].content or ''}"
+                items[best].content = f"{table}\n\n{items[best].content}"
                 items[best].metadata["outlets"] = len(members)
-                if best != lead and size(items[lead]) < FULL <= size(items[best]):
+                if best != lead:
                     # 原程序留分数最高的，分数相同留靠前的，所以把两条对调
                     items[best].processing.analysis.score = items[lead].processing.analysis.score
-                    print(f"换成写得更全的来源：{items[lead].title} → {items[best].title}", flush=True)
+                    print(f"换成更合适的来源：{items[lead].title} → {items[best].title}", flush=True)
                     items[min(best, lead)], items[max(best, lead)] = items[best], items[lead]
-                else:
-                    items[lead].metadata["outlets"] = len(members)
         except Exception as exc:  # 挑不了就照原来的办法合并
-            print(f"::warning::没能挑最全的来源：{type(exc).__name__}", flush=True)
+            print(f"::warning::没能挑最合适的来源：{type(exc).__name__}", flush=True)
         return merge(items, groups, log=log)
 
     def balanced(self, items, **rest):
@@ -292,11 +323,12 @@ if __name__ == "__main__":
 
         asyncio.run(both())
         sys.exit()
-    from src.ai import enricher
+    from src.ai import analyzer, enricher
     from src.main import main
     from src.processing import selection
 
     guard(enricher)
+    show_date(analyzer)
     prefer_full(selection)
     skip_repeats(selection, Path(sys.argv[sys.argv.index("--data-dir") + 1]) / "summaries", datetime.now(timezone.utc).date().isoformat())
     sys.exit(main())

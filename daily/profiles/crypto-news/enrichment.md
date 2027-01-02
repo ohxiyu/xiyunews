@@ -14,6 +14,10 @@ Use a factual title without hype. Separate confirmed facts from plans, allegatio
 
 Copy figures exactly. When converting English units, 1 million is 100 万 and 1 billion is 10 亿, so $6.3 billion is 63 亿美元. Do not convert between currencies.
 
+# Several reports of one event
+
+When the content opens with a list of reports, newest first, the title and `summary` must cover the event itself, what happened to whom, with its latest status and latest figures, not just one side effect of it. If an early report says a service was paused and a later one says it is back, write that it is back. Use older reports only for details that no later report changes. A newer report that gives only opinion does not change the status.
+
 # Titles
 
 Write each Chinese title as one line of at most 24 characters. Name who and what happened first, then at most one key number. Leave secondary details to `summary`. Never shorten by dropping words that change certainty, such as 拟, 估计, 约 or 至少.
