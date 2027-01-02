@@ -133,7 +133,7 @@ const show = (li) => {
   for (const other of rows) other.classList.toggle("on", other === li);
   const [main, ...others] = [...li.querySelectorAll(".full article")].map((x) => x.cloneNode(true)), bar = document.createElement("header"), head = make("h2", ""), moves = document.createElement("span");
   moves.append(make("button", "上一条", {type: "button", className: "back"}), make("button", "下一条", {type: "button", className: "next-one"}), make("button", "关闭", {type: "button", className: "shut", title: "回到今日精选（Esc）"}));
-  bar.append(make("a", "打开原文", {href: main.querySelector("a").href, target: "_blank", rel: "noopener noreferrer"}), make("button", "复制", {type: "button", className: "copy"}), moves);
+  bar.append(make("a", "打开原文", {href: main.querySelector("a").href, target: "_blank", rel: "noopener noreferrer"}), make("button", "复制", {type: "button", className: "copy"}), make("button", "分享", {type: "button", className: "send"}), moves);
   head.append(...li.querySelector("strong").cloneNode(true).childNodes);
   reader.replaceChildren(bar, head, make("p", `${main.querySelector("a").textContent.replace(" 原文", "")}，${li.dataset.hot > 1 ? `${li.dataset.hot} 家在报，最早 ` : ""}${li.querySelector("time").textContent}（${ago(li.dataset.at)}）${main.querySelector("em").textContent && "，" + main.querySelector("em").textContent}`), main);
   if (!main.querySelector("p")) reader.append(make("p", "这个来源只给了标题，点“打开原文”看全文。"));
@@ -184,6 +184,7 @@ picks.addEventListener("keydown", (e) => {
 reader.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (button?.matches(".copy")) copy(button);
+  else if (button?.matches(".send")) reader.querySelector("article .share")?.click(); // 分享面板由 page.js 打开
   else if (button?.matches(".shut")) shut();
   else if (button) go(button.matches(".back") ? -1 : 1);
 });
