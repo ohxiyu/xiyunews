@@ -180,6 +180,8 @@ describe("xiyuNews Desk", () => {
     expect(html).toContain("近 24 小时");
     expect(html).toContain("2 件，2 条");
     expect(html).toContain('href="https://a.com/1?id=2"');
+    expect(html).toContain('<article data-date="2026-12-28"><h3>译：ETF');
+    expect(html).toContain('<a class="share" href="https://a.com/1?id=2" rel="noopener noreferrer" target="_blank">分享</a>');
     expect(html).toContain("<h3>译：ETF &#38; flows</h3><p>译：Net inflow</p>");
     expect(html).toContain("<h3>译：First line</h3><p>译：More &#34;text&#34;</p>");
     expect(html).toContain("<time>04:00</time>");

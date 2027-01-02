@@ -18,6 +18,15 @@ let box, now;
 /** 从卡片上读出这条新闻，页面上写什么图上就是什么。 */
 function read(card) {
   const text = (el) => el.innerText.replace(/\s+/g, " ").trim();
+  if (!card.querySelector(".meta")) {
+    // 滚动新闻：没有自己的长期网址，链接给原文，二维码回首页。全文不公开，图上最多放 140 字的摘要
+    const link = card.querySelector("footer a"), whole = card.querySelector("p")?.innerText.trim() ?? "", cut = whole.slice(0, 140), end = Math.max(...["。", "！", "？", ". "].map((mark) => cut.lastIndexOf(mark)));
+    const body = whole.length <= 145 ? whole : end > 45 ? cut.slice(0, end + 1) : cut + "…";
+    return {
+      title: text(card.querySelector("h3")), section: text(card.querySelector("time")), source: text(link).replace(/ 原文$/, ""),
+      body: body.split(/\n+/).filter(Boolean), notes: [], url: link.href, scan: "https://xiyu.news/", date: card.dataset.date,
+    };
+  }
   return {
     title: text(card.querySelector("h1,h3")), section: text(card.querySelector(".badge")), source: text(card.querySelector(".meta>:nth-child(2)")),
     body: [...card.querySelectorAll(":scope>section p,:scope>section li")].map(text).filter(Boolean),
@@ -75,7 +84,7 @@ async function draw(s) {
     put(lines, 32, 54, "#66655f");
     steps.push(() => { font(32, 500); c.fillStyle = "#f4f3ef"; c.fillRect(PAD, first - 26, c.measureText(name).width, 52); c.fillStyle = "#141414"; c.fillText(name, PAD, first); });
   }
-  y += 24; put(["来源：" + s.source + "，由 AI 整理"], 28, 44, "#7a7973"); y += 64;
+  y += 24; put(["来源：" + s.source], 28, 44, "#7a7973"); y += 64;
   const foot = 232, height = Math.max(y + foot, 1080), top = height - foot;
   canvas.width = W; canvas.height = height; c.textBaseline = "middle";
   c.fillStyle = "#f4f3ef"; c.fillRect(0, 0, W, height);
@@ -83,8 +92,8 @@ async function draw(s) {
   c.fillStyle = "#f7931a"; c.fillRect(0, top, W, foot);
   const name = await logo("#121212"); c.drawImage(name, PAD, top + 40, 320, 320 * name.height / name.width);
   font(30); c.fillStyle = "#4a3008"; c.fillText("@ohxiyu", PAD, top + 164);
-  // 微信里图片不能点，扫码回到这条新闻
-  const qr = qrcode(0, "M"); qr.addData(s.url); qr.make();
+  // 微信里图片不能点，扫码回到这条新闻，滚动新闻是回首页
+  const qr = qrcode(0, "M"); qr.addData(s.scan ?? s.url); qr.make();
   const n = qr.getModuleCount(), cell = Math.floor(148 / n), size = cell * n, x0 = W - PAD - size - 14, y0 = top + (foot - size) / 2;
   c.fillStyle = "#fff"; c.beginPath(); c.roundRect(x0 - 14, y0 - 14, size + 28, size + 28, 12); c.fill();
   c.fillStyle = "#141414";
