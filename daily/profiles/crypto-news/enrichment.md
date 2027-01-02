@@ -16,7 +16,7 @@ Copy figures exactly. When converting English units, 1 million is 100 万 and 1 
 
 # Several reports of one event
 
-When the content opens with a list of reports, newest first, the title and `summary` must state the latest status and the latest figures. If an early report says a service was paused and a later one says it is back, write that it is back. Use older reports only for details that no later report changes. A newer report that gives only opinion does not change the status.
+When the content opens with a list of reports, newest first, the title and `summary` must cover the event itself, what happened to whom, with its latest status and latest figures, not just one side effect of it. If an early report says a service was paused and a later one says it is back, write that it is back. Use older reports only for details that no later report changes. A newer report that gives only opinion does not change the status.
 
 # Titles
 

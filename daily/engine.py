@@ -245,7 +245,6 @@ def skip_repeats(selection, summaries: Path, today: str) -> None:
 
 
 FULL = 1200  # 正文到这么多字符才算写得全
-NEAR = 2  # 比最高分低不超过这么多，才算同样在报这件事
 
 
 def show_date(analyzer) -> None:
@@ -274,7 +273,7 @@ def stamp(report) -> str:
 
 
 def prefer_full(selection) -> None:
-    """几家报同一件事时，用写得全的里面最新的那家当来源，并给每家标上时间；分数相同时，报的家数多的、写得全的排前面。"""
+    """几家报同一件事时，在写得全的里面挑分数最高的当来源，同分取最新的，并给每家标上时间；分数相同时，报的家数多的、写得全的排前面。"""
     merge, balance = selection.deduplication.merge_topic_groups, selection.DigestSelector.balance
     size = lambda item: len(item.content or "")
     score = lambda item: item.processing.analysis.score or 0
@@ -284,9 +283,8 @@ def prefer_full(selection) -> None:
             for members in selection.deduplication._topic_clusters(groups, len(items)):
                 lead = max(members, key=lambda i: score(items[i]))
                 full = [i for i in members if size(items[i]) >= FULL]
-                # 分数差太多的多半是评论或回顾，再新也不当来源；只剩这种时挑最全的
-                near = [i for i in full if score(items[lead]) - score(items[i]) <= NEAR]
-                best = max(near, key=lambda i: items[i].published_at) if near else max(full, key=lambda i: size(items[i]), default=lead)
+                # 先看分数再看新旧：更新但分数低的，多半只讲了一个侧面或是评论
+                best = max(full, key=lambda i: (score(items[i]), items[i].published_at), default=lead)
                 table = latest_first([items[i] for i in members])
                 for i in members:
                     items[i].content = f"[Published {stamp(items[i])}] {items[i].title}\n{items[i].content or ''}"
@@ -295,7 +293,7 @@ def prefer_full(selection) -> None:
                 if best != lead:
                     # 原程序留分数最高的，分数相同留靠前的，所以把两条对调
                     items[best].processing.analysis.score = items[lead].processing.analysis.score
-                    print(f"换成更新更全的来源：{items[lead].title} → {items[best].title}", flush=True)
+                    print(f"换成更合适的来源：{items[lead].title} → {items[best].title}", flush=True)
                     items[min(best, lead)], items[max(best, lead)] = items[best], items[lead]
         except Exception as exc:  # 挑不了就照原来的办法合并
             print(f"::warning::没能挑最合适的来源：{type(exc).__name__}", flush=True)

@@ -241,11 +241,11 @@ def test_a_full_report_leads_and_ties_go_to_widely_covered_stories(capsys):
     left = module.deduplication.merge_topic_groups(items, [[3, 4, 5]])
     assert [i.title for i in left] == ["短 9", "只有一家，短", "只有一家，全", "全文"]
     assert [i.title for i in module.DigestSelector().balance(left)] == ["短 9", "全文", "只有一家，全", "只有一家，短"]
-    assert "换成更新更全的来源：短讯 → 全文" in capsys.readouterr().out
+    assert "换成更合适的来源：短讯 → 全文" in capsys.readouterr().out
 
 
-def test_the_newest_full_report_leads_and_every_report_shows_its_time():
-    items = [story("暂停服务", 7, 3000, 1), story("已恢复", 6, 2000, 9), story("短讯", 6, 100, 10), story("评论", 3, 9000, 12)]
+def test_the_best_scored_newest_full_report_leads_and_every_report_shows_its_time():
+    items = [story("暂停服务", 7, 3000, 1), story("已恢复", 7, 2000, 9), story("短讯", 7, 100, 10), story("只讲侧面", 6, 9000, 12)]
     [left] = picker().deduplication.merge_topic_groups(items, [[0, 1, 2, 3]])
     assert left.title == "已恢复" and left.processing.analysis.score == 7
     table = left.content.partition("\n\n")[0]
