@@ -15,9 +15,11 @@ This edition covers crypto only. Before scoring, ask whether the news itself is 
 - **7-8: Important.** Clear effect on a major asset or venue: a listing or delisting on Binance, Coinbase, Upbit or OKX, a hack above roughly $10M, notable ETF flow turning points, enforcement against a major firm, large treasury purchases or sales confirmed by the company. Also 7-8 whatever the amount: a flaw or incident in a widely used wallet, multisig, bridge, or signing library that requires users to act; a mandatory client upgrade before a hard fork of Bitcoin or Ethereum; a new rule in mainland China, Hong Kong, the US, the EU, or Japan on holding, trading, mining, or taxing crypto.
 - **5-6: Useful.** Concrete and credible, but narrow: a mid-size protocol event, a routine data update with a meaningful comparison, a confirmed funding round of note.
 - **3-4: Low value.** Single-wallet moves with no known owner, routine price levels, minor partnerships, and opinions.
-- **0-2: Noise.** Price predictions and technical-analysis posts, weekly recaps, year-in-review pieces, listicles, explainers, sponsored posts, promotion, trading campaigns, referral offers, giveaways, memes, unsourced rumours, content unrelated to markets.
+- **0-2: Noise.** Price predictions and technical-analysis posts, recaps of any period, listicles, explainers, sponsored posts, promotion, trading campaigns, referral offers, giveaways, memes, unsourced rumours, content unrelated to markets.
 
 # Evaluation guidance
+
+First find when the main event happened and compare it with the `Published` date at the top of the content. An article that looks back at, explains, or lists consequences of an event more than three days old is a recap and scores **0-2**, however important that event was, unless it reports a new fact dated within the last three days. Then score only that new fact, and make it the subject of `summary`. A deadline or rule that takes effect now is new; a retrospective of a vote, hack, or ruling from weeks or months ago is not. If the text gives no date for the event, do not assume it is old.
 
 Follow-ups count only for what is new. If an item merely repeats an event already known, score the new facts, not the event.
 

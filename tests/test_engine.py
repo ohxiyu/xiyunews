@@ -1,5 +1,6 @@
 """数字核对：写错单位的稿子不能发出去。"""
 import asyncio
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -216,11 +217,11 @@ def test_the_repeat_exam_counts_mistakes(tmp_path, capsys):
     assert f"去重考题：错 {sum(r['repeat'] for c in cases for r in c['candidates'])} 条" in capsys.readouterr().out
 
 
-def story(title, score, length):
-    return SimpleNamespace(title=title, content="字" * length, metadata={}, processing=SimpleNamespace(analysis=SimpleNamespace(score=score)))
+def story(title, score, length, hour=0):
+    return SimpleNamespace(title=title, published_at=datetime(2027, 1, 1, hour, tzinfo=timezone.utc), content="字" * length, metadata={}, processing=SimpleNamespace(analysis=SimpleNamespace(score=score)))
 
 
-def test_the_fullest_report_leads_and_ties_go_to_widely_covered_stories(capsys):
+def picker():
     class Picker:
         def balance(self, items, **rest):
             return items
@@ -231,11 +232,38 @@ def test_the_fullest_report_leads_and_ties_go_to_widely_covered_stories(capsys):
 
     module = SimpleNamespace(DigestSelector=Picker, deduplication=SimpleNamespace(merge_topic_groups=merge, _topic_clusters=lambda groups, size: groups))
     engine.prefer_full(module)
+    return module
+
+
+def test_a_full_report_leads_and_ties_go_to_widely_covered_stories(capsys):
+    module = picker()
     items = [story("短 9", 9, 2000), story("只有一家，短", 7, 100), story("只有一家，全", 7, 3000), story("短讯", 7, 100), story("全文", 6, 5000), story("第三家", 6, 200)]
     left = module.deduplication.merge_topic_groups(items, [[3, 4, 5]])
     assert [i.title for i in left] == ["短 9", "只有一家，短", "只有一家，全", "全文"]
-    assert [i.title for i in Picker().balance(left)] == ["短 9", "全文", "只有一家，全", "只有一家，短"]
-    assert "换成写得更全的来源：短讯 → 全文" in capsys.readouterr().out
+    assert [i.title for i in module.DigestSelector().balance(left)] == ["短 9", "全文", "只有一家，全", "只有一家，短"]
+    assert "换成更新更全的来源：短讯 → 全文" in capsys.readouterr().out
+
+
+def test_the_newest_full_report_leads_and_every_report_shows_its_time():
+    items = [story("暂停服务", 7, 3000, 1), story("已恢复", 6, 2000, 9), story("短讯", 6, 100, 10), story("评论", 3, 9000, 12)]
+    [left] = picker().deduplication.merge_topic_groups(items, [[0, 1, 2, 3]])
+    assert left.title == "已恢复" and left.processing.analysis.score == 7
+    table = left.content.partition("\n\n")[0]
+    assert [line[2:22] for line in table.splitlines()[1:]] == [f"2027-01-01 {h} UTC" for h in ("12:00", "10:00", "09:00", "01:00")]
+    assert "[Published 2027-01-01 01:00 UTC] 暂停服务" in items[1].content
+
+
+def test_scoring_sees_the_publication_date_but_the_article_is_unchanged():
+    seen = []
+
+    class Analyzer:
+        async def _analyze_item(self, item):
+            seen.append(item.content)
+
+    engine.show_date(SimpleNamespace(ContentAnalyzer=Analyzer))
+    item = story("旧闻回顾", 0, 2, 8)
+    asyncio.run(Analyzer()._analyze_item(item))
+    assert seen == ["[Published 2027-01-01 08:00 UTC]\n字字"] and item.content == "字字"
 
 
 def test_sources_are_english_and_known_to_give_article_text():
